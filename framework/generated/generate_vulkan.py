@@ -95,6 +95,7 @@ generate_targets = [
     'generated_vulkan_schema_fields.h',
     'generated_vulkan_schema.h',
     'generated_vulkan_catalog.h',
+    'generated_vulkan_command_decoders.h',
     'generated_vulkan_api_element_of.h',
     'generated_vulkan_call_id.h',
     'generated_vulkan_decoded_type.h',

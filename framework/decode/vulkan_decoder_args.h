@@ -48,12 +48,15 @@
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
 
-// The args structures of the commands with a hand-written decoder.
+// The args structures of the commands with a hand-written decoder. Each declares its command API element as
+// api_element, as the generated structures do.
 // NOTE: member names MUST match the corresponding schema Field names.
 GFXRECON_BEGIN_NAMESPACE(args)
 
 struct UpdateDescriptorSetWithTemplate
 {
+    using api_element = schema::vulkan::api_elements::vkUpdateDescriptorSetWithTemplate;
+
     format::HandleId                device;
     format::HandleId                descriptorSet;
     format::HandleId                descriptorUpdateTemplate;
@@ -62,6 +65,8 @@ struct UpdateDescriptorSetWithTemplate
 
 struct UpdateDescriptorSetWithTemplateKHR
 {
+    using api_element = schema::vulkan::api_elements::vkUpdateDescriptorSetWithTemplateKHR;
+
     format::HandleId                device;
     format::HandleId                descriptorSet;
     format::HandleId                descriptorUpdateTemplate;
@@ -70,6 +75,8 @@ struct UpdateDescriptorSetWithTemplateKHR
 
 struct CmdPushDescriptorSetWithTemplate
 {
+    using api_element = schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplate;
+
     format::HandleId                commandBuffer;
     format::HandleId                descriptorUpdateTemplate;
     format::HandleId                layout;
@@ -79,20 +86,28 @@ struct CmdPushDescriptorSetWithTemplate
 
 // Same fields as the core command, in a separate type so the args type names the call.
 struct CmdPushDescriptorSetWithTemplateKHR : CmdPushDescriptorSetWithTemplate
-{};
+{
+    using api_element = schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplateKHR;
+};
 
 struct CmdPushDescriptorSetWithTemplate2
 {
+    using api_element = schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplate2;
+
     format::HandleId                                                  commandBuffer;
     StructPointerDecoder<Decoded_VkPushDescriptorSetWithTemplateInfo> pPushDescriptorSetWithTemplateInfo;
 };
 
 // Same fields as the core command, in a separate type so the args type names the call.
 struct CmdPushDescriptorSetWithTemplate2KHR : CmdPushDescriptorSetWithTemplate2
-{};
+{
+    using api_element = schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplate2KHR;
+};
 
 struct CreateRayTracingPipelinesKHR
 {
+    using api_element = schema::vulkan::api_elements::vkCreateRayTracingPipelinesKHR;
+
     VkResult                                                        result;
     format::HandleId                                                device;
     format::HandleId                                                deferredOperation;
@@ -105,7 +120,7 @@ struct CreateRayTracingPipelinesKHR
 
 struct DeferredOperationJoinKHR
 {
-    using api_element = schema::vulkan::api_elements::DeferredOperationJoinKHR;
+    using api_element = schema::vulkan::api_elements::vkDeferredOperationJoinKHR;
 
     VkResult         result;
     format::HandleId device;

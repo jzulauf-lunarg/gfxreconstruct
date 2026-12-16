@@ -32,6 +32,7 @@ owns a separate field order. One generator class writes each file:
     generated_vulkan_schema_enumerants.h: the enumerant tables
     generated_vulkan_wire_types.h: the WireTypeOf specializations
     generated_vulkan_enum_to_string.cpp: the enum ToString definitions
+    generated_vulkan_command_decoders.h: the Decoded_ wrappers of the commands
     generated_vulkan_schema_checks.cpp: the static checks
 
 Separate files, not one: each includer compiles only the part it needs. The schema proper is three files, each
@@ -89,21 +90,6 @@ class VulkanSchemaBaseGeneratorOptions(VulkanBaseGeneratorOptions):
 
         self.add_part_headers(begin_end)
 
-        # The Windows headers define CreateEvent and CreateSemaphore as macros, and both are command API element names
-        # (the command name without its vk prefix). Every file these options generate undefines them, so an API
-        # element spells the same in all of them on WIN32.
-        begin_end.pre_namespace_code.extend((
-            '#ifdef WIN32',
-            '#ifdef CreateEvent',
-            '#undef CreateEvent',
-            '#endif',
-            '#ifdef CreateSemaphore',
-            '#undef CreateSemaphore',
-            '#endif',
-            '#endif',
-            ''
-        ))
-
         # Opens only gfxrecon: each generated file opens its own inner namespace, schema, binding, decode or util.
         begin_end.namespaces.append('gfxrecon')
 
@@ -114,7 +100,8 @@ class VulkanSchemaBaseGeneratorOptions(VulkanBaseGeneratorOptions):
 
 class VulkanSchemaTypesGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
     """Holds the options for generated_vulkan_schema_types.h: the API elements and command API elements. Every binding
-    and Schema is keyed on an API element, and a Decoded_ wrapper declares its API element as api_element.
+    and Schema is keyed on an API element, and a Decoded_ wrapper declares its API element as api_element. A command
+    API element declares Arguments, which its Decoded_ wrapper declares as struct_type.
     """
 
     def add_part_headers(self, begin_end):
@@ -155,6 +142,23 @@ class VulkanSchemaGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
         ))
 
 
+class VulkanCommandDecodersGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
+    """Holds the options for generated_vulkan_command_decoders.h: the Decoded_ wrapper of every command with a Schema.
+    The wrappers of the blacklists.json "functions-all-except-api-element" commands are hand-written, in
+    decode/custom_vulkan_command_decoders.h.
+    """
+
+    def add_part_headers(self, begin_end):
+        # decode/vulkan_decoder_args.h declares the args structures of vkCreateRayTracingPipelinesKHR and
+        # vkDeferredOperationJoinKHR by hand; generated_vulkan_decoder_args.h declares every other.
+        begin_end.specific_headers.extend((
+            'decode/decoded_command_base.h',
+            'decode/vulkan_decoder_args.h',
+            'generated/generated_vulkan_decoder_args.h',
+            'util/defines.h',
+        ))
+
+
 class VulkanCatalogGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
     """Holds the options for generated_vulkan_catalog.h: the catalog lists, structs derived from TypeLists of API
     elements in binding::vulkan::catalog.
@@ -172,9 +176,10 @@ class VulkanCatalogGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
 #   headers, system_headers  The files it includes.
 #   namespace                The namespace it opens inside gfxrecon.
 #   preamble                 Fixed lines written before the lists.
-#   lists                    (comment, selection, line) per list. selection is the VulkanSchemaBaseGenerator method
-#                            that returns the API element names. line is written once per name: {name} is the API
-#                            element name and {stem} is the name without its two-letter API prefix.
+#   lists                    (comment, selection, line) or (comment, selection, line, footer) per list. selection is
+#                            the VulkanSchemaBaseGenerator method that returns the API element names. line is written
+#                            once per name: {name} is the API element name and {stem} is the name without its
+#                            two-letter API prefix. footer, when present, is written once after the lines.
 ListFile = namedtuple('ListFile', ('headers', 'system_headers', 'namespace', 'preamble', 'lists'))
 
 # SIBLING_REFERENCE matches each place a Field definition refers to a sibling Field by its bare name: a FieldValue
@@ -206,20 +211,42 @@ LIST_FILES = {
             'binding/call_id_of.h', 'format/api_call_id.h', 'generated/generated_vulkan_schema_types.h',
             'util/defines.h'
         ),
-        system_headers=(),
+        system_headers=('utility',),
         namespace='binding',
         preamble=(),
         lists=(
-            ('// binding::CallId for every command: its format::ApiCallId enumerator.',
+            ('// binding::CallId for every command with a Schema: its format::ApiCallId enumerator.',
              'get_command_api_elements',
-             'template <> struct CallId<schema::vulkan::api_elements::{name}> {{ static constexpr format::ApiCallId value = format::ApiCallId::ApiCall_vk{name}; }};'),
+             'template <> struct CallId<schema::vulkan::api_elements::{name}> {{ static constexpr format::ApiCallId value = format::ApiCallId::ApiCall_{name}; }};'),
+            ('GFXRECON_BEGIN_NAMESPACE(vulkan)\n'
+             '\n'
+             '// Visits the command API element whose call id is call_id: on_find(Command{}, call_id, args...) when a case lists\n'
+             '// the id, on_miss(call_id, args...) when none does. on_find takes the API element as a tag. The two return the\n'
+             '// same type. on_find is instantiated for every case, so its constraint must hold for every command API element.\n'
+             '// The cases are the commands with a command API element: every command but those\n'
+             '// framework/generated/khronos_generators/vulkan_generators/blacklists.json "functions-all" lists, plus those its\n'
+             '// "functions-all-except-schema" and "functions-all-except-api-element" list.\n'
+             'template <typename OnFind, typename OnMiss, typename... Args>\n'
+             'decltype(auto) VisitCommand(format::ApiCallId call_id, OnFind&& on_find, OnMiss&& on_miss, Args&&... args)\n'
+             '{\n'
+             '    switch (call_id)\n'
+             '    {',
+             'get_decoded_command_api_elements',
+             '        case format::ApiCallId::ApiCall_{name}:\n'
+             '            return on_find(schema::vulkan::api_elements::{name}{{}}, call_id, std::forward<Args>(args)...);',
+             '        default:\n'
+             '            return on_miss(call_id, std::forward<Args>(args)...);\n'
+             '    }\n'
+             '}\n'
+             '\n'
+             'GFXRECON_END_NAMESPACE(vulkan)'),
         )
     ),
     'generated_vulkan_decoded_type.h': ListFile(
         headers=(
-            'binding/decoded_type_of.h', 'decode/vulkan_decoder_args.h', 'generated/generated_vulkan_decoder_args.h',
-            'generated/generated_vulkan_schema_types.h', 'generated/generated_vulkan_struct_decoders.h',
-            'util/defines.h'
+            'binding/decoded_type_of.h', 'decode/custom_vulkan_command_decoders.h',
+            'generated/generated_vulkan_command_decoders.h', 'generated/generated_vulkan_schema_types.h',
+            'generated/generated_vulkan_struct_decoders.h', 'util/defines.h'
         ),
         system_headers=(),
         namespace='binding',
@@ -228,9 +255,9 @@ LIST_FILES = {
             ('// binding::DecodedTypeOf for every structure with a Decoded_ wrapper: that wrapper.',
              'get_decodable_structure_api_elements',
              'template <> struct DecodedTypeOf<schema::vulkan::api_elements::{name}> {{ using type = decode::Decoded_{name}; }};'),
-            ('// binding::DecodedTypeOf for every command: its args structure.',
-             'get_command_api_elements',
-             'template <> struct DecodedTypeOf<schema::vulkan::api_elements::{name}> {{ using type = decode::args::{name}; }};'),
+            ('// binding::DecodedTypeOf for every command with a command API element: its Decoded_ wrapper.',
+             'get_decoded_command_api_elements',
+             'template <> struct DecodedTypeOf<schema::vulkan::api_elements::{name}> {{ using type = decode::Decoded_{name}; }};'),
         )
     ),
     'generated_vulkan_capture_wrapper_of.h': ListFile(
@@ -416,13 +443,13 @@ class VulkanSchemaChecksGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
         begin_end.specific_headers.extend((
             'binding/enumerants.h',
             'binding/vulkan_wire_type.h',
-            'decode/vulkan_decoder_args.h',
+            'decode/custom_vulkan_command_decoders.h',
             'generated/generated_vulkan_api_element_of.h',
             'generated/generated_vulkan_call_id.h',
             'generated/generated_vulkan_capture_wrapper_of.h',
             'generated/generated_vulkan_catalog.h',
+            'generated/generated_vulkan_command_decoders.h',
             'generated/generated_vulkan_decoded_type.h',
-            'generated/generated_vulkan_decoder_args.h',
             'generated/generated_vulkan_schema.h',
             'generated/generated_vulkan_schema_enumerants.h',
             'generated/generated_vulkan_struct_decoders.h',
@@ -524,8 +551,6 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         'void': 'Void',
     }
 
-    RETURN_FIELD_NAME = 'result'
-
     def __init__(
         self, err_file=sys.stderr, warn_file=sys.stderr, diag_file=sys.stdout
     ):
@@ -540,7 +565,9 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         self.schema_structs = []  # Structure names that get a Schema specialization: every structure with members.
         self.schema_unions = []  # Union names that get a Schema of Alternatives: every union.
         self.wrapper_structs = []  # Structure names with a generated Decoded_ wrapper.
-        self.schema_commands = []  # Command names that get a Schema specialization.
+        self.schema_commands = []  # Command names that get a Schema specialization and a generated Decoded_ wrapper.
+        self.custom_commands = []  # Command names that get a command API element only: their wrapper is hand-written.
+        self.decoded_commands = []  # Command names with a command API element: schema_commands and custom_commands.
         self.api_type_categories = dict()  # API element name to its schema::category word.
         self.api_type_wire_kinds = dict()  # API element name to the wire kind that selects its WireTypeOf.
         self.platform_api_types = set()  # Platform typedefs with an API element of their own, for the types header.
@@ -603,19 +630,34 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         # schema-driven code can reach its Decoded_ wrapper.
         self.schema_decodable_structs = list(self.get_decodable_struct_names())
 
-        self.schema_commands = list(self.get_all_filtered_cmd_names())
+        with open(self.genOpts.blacklists, 'r') as blacklists:
+            lists = json.load(blacklists)
+
+        # A command gets a command API element when the decoder decodes it. That is every command blacklists.json
+        # "functions-all" does not list, plus two lists of exceptions to it. A "functions-all-except-schema" command
+        # also gets a Schema and a generated Decoded_ wrapper. A "functions-all-except-api-element" command gets
+        # neither: its wire format is not one the field walk reads, and its wrapper is hand-written.
+        except_schema = set(lists.get('functions-all-except-schema', ()))
+        except_api_element = set(lists.get('functions-all-except-api-element', ()))
+        self.schema_commands = [
+            command for command in self.all_cmd_params
+            if command in except_schema or command not in self.APICALL_BLACKLIST
+        ]
+        self.custom_commands = [command for command in self.all_cmd_params if command in except_api_element]
+        self.decoded_commands = [
+            command for command in self.all_cmd_params
+            if command in self.schema_commands or command in except_api_element
+        ]
 
         # The binding facts the list files and the catalog select by. A blacklists.json structures entry has a
         # hand-written encoder and decoder; structures-encoder and structures-decoder, when present, list one side
         # only. Platform structures count as hand-written for encode and decode.
-        with open(self.genOpts.blacklists, 'r') as blacklists:
-            lists = json.load(blacklists)
         self.custom_encode_structs = set(lists['structures']) | set(lists.get('structures-encoder', ())) | set(self.PLATFORM_STRUCTS)
         self.custom_decode_structs = set(lists['structures']) | set(lists.get('structures-decoder', ())) | set(self.PLATFORM_STRUCTS)
         self.external_structs = set(self.PLATFORM_STRUCTS)
         self.deep_copy_exclusions = lists['structures-deep-copy']
 
-                # 'void' always has an API element, because a void command still has one Return Field.
+        # 'void' always has an API element: it is the Return of a command that returns no value.
         self.add_api_type('void')
 
         for struct in self.schema_structs:
@@ -928,7 +970,25 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
     #
 
     def get_command_api_element_name(self, command):
-        return VulkanBaseGenerator.make_args_struct_name(command)
+        """Returns the identifier of a command's API element: the command's name in the API description."""
+        return command
+
+    def make_argument_declaration(self, value):
+        """Returns one member of a command API element's Arguments: the parameter as vk.xml declares it. The type is
+        the platform typedef where the base generator substituted one (PLATFORM_TYPES). A parameter declared as an
+        array is a pointer, as C adjusts it ([dcl.fct]/5): const float blendConstants[4] is const float*. Every type
+        but a C type is spelled from the global namespace: inside namespace api_elements the bare name is the API
+        element."""
+        declared = value.platform_full_type or value.full_type
+        base = value.platform_base_type or value.base_type
+
+        if base != 'void' and base not in self.PRIMITIVE_TYPES:
+            declared = re.sub(r'\b{}\b'.format(re.escape(base)), '::' + base, declared, count=1)
+
+        if value.is_array and not value.is_dynamic:
+            declared += '*'
+
+        return '{} {};'.format(declared, value.name)
 
     def get_field_namespace(self, element):
         return 'vulkan::fields::{}'.format(element)
@@ -1272,22 +1332,7 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
 
         return type_description
 
-    def make_return_field_definition(self, return_type):
-        """Returns the command's Return Field definition. Every command has one; a void command's Return Field
-        holds the Void API element and has no accessor, since no storage type has a member for it."""
-        cleaned = self.clean_return_type(return_type)
-        parts = ['static constexpr bool is_return = true;']
-
-        if cleaned != 'void':
-            parts.extend(self.make_field_accessor(self.RETURN_FIELD_NAME))
-
-        return self.make_field_struct(
-            self.RETURN_FIELD_NAME,
-            self.get_api_element_reference(self.get_api_element_name(cleaned)),
-            parts,
-        )
-
-    def write_field_namespace(self, element, members, owner, is_command, return_type=None):
+    def write_field_namespace(self, element, members, owner):
         """Writes the namespace of Fields for one structure, union or command."""
         write(
             'GFXRECON_BEGIN_NAMESPACE({})'.format(element), file=self.outFile
@@ -1316,18 +1361,13 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
             write(definition, file=self.outFile)
             declared.add(value.name)
 
-        if return_type is not None:
-            write(
-                self.make_return_field_definition(return_type),
-                file=self.outFile
-            )
-
         write('GFXRECON_END_NAMESPACE({})'.format(element), file=self.outFile)
         self.newline()
 
-    def make_schema_specialization(self, key, element, field_names, list_name='Fields'):
+    def make_schema_specialization(self, key, element, field_names, list_name='Fields', return_type=None):
         """Returns one Schema specialization. Its Fields list is the canonical field order for the API element; a
-        union's Alternatives list is its members, of which a value holds one."""
+        union's Alternatives list is its members, of which a value holds one. A command's list is Parameters, and
+        return_type, the type description of the value it returns, is written as Return."""
         namespace = self.get_field_namespace(element)
         entries = ['{}::{}'.format(namespace, name) for name in field_names]
 
@@ -1349,7 +1389,14 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
             if separator == ',':
                 line += ' '
 
-        lines.append(line.rstrip())
+        if entries:
+            lines.append(line.rstrip())
+        else:
+            lines.append(prefix + '>;')
+
+        if return_type is not None:
+            lines.append('    using Return     = {};'.format(return_type))
+
         lines.append('};')
 
         return '\n'.join(lines)
@@ -1526,18 +1573,31 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
 
     def write_command_api_elements(self):
         write(
-            '// Command API elements: one per command, named for the command without its vk prefix. Each is\n'
-            '// the key for the command\'s Schema, binding::DecodedTypeOf and binding::CallId, and has no members.',
+            '// Command API elements: one per command the decoder decodes, with the command\'s name. element_type is the\n'
+            '// function pointer type the Vulkan headers declare for the command. Arguments holds one member for each\n'
+            '// parameter, in parameter order, declared as the parameter is; a parameter declared as an array is a pointer,\n'
+            '// as C adjusts it. Each is the key for the command\'s Schema, binding::DecodedTypeOf and binding::CallId. It has\n'
+            '// no data member, so a value of it is a tag.\n'
+            '// The commands are every command but those framework/generated/khronos_generators/vulkan_generators/\n'
+            '// blacklists.json "functions-all" lists, plus those its "functions-all-except-schema" and\n'
+            '// "functions-all-except-api-element" list.',
             file=self.outFile
         )
         write('GFXRECON_BEGIN_NAMESPACE(vulkan)', file=self.outFile)
         write('GFXRECON_BEGIN_NAMESPACE(api_elements)', file=self.outFile)
 
-        for command in self.schema_commands:
-            write(
-                'struct {} {{}};'.format(self.get_command_api_element_name(command)),
-                file=self.outFile
-            )
+        for command in self.decoded_commands:
+            _, _, params = self.all_cmd_params[command]
+            name = self.get_command_api_element_name(command)
+            lines = [
+                'struct {0} : ApiElementCommand<"{0}", ::PFN_{0}>'.format(name),
+                '{',
+                '    struct Arguments',
+                '    {',
+            ]
+            lines.extend('        ' + self.make_argument_declaration(value) for value in params)
+            lines.extend(('    };', '};'))
+            write('\n'.join(lines), file=self.outFile)
 
         write('GFXRECON_END_NAMESPACE(api_elements)', file=self.outFile)
         write('GFXRECON_END_NAMESPACE(vulkan)', file=self.outFile)
@@ -1546,8 +1606,8 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
     def write_fields(self):
         write(
             '// Fields: one namespace per structure, union and command, holding one Field per member or\n'
-            '// parameter, and a command\'s Return Field. A Field holds its type description: its API element and\n'
-            '// the declarators over it, and the accessor that reads its member from a storage type.',
+            '// parameter. A Field holds its type description: its API element and the declarators over it, and the\n'
+            '// accessor that reads its member from a storage type.',
             file=self.outFile
         )
         write('GFXRECON_BEGIN_NAMESPACE(vulkan)', file=self.outFile)
@@ -1555,24 +1615,14 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         self.newline()
 
         for struct in self.schema_structs:
-            self.write_field_namespace(
-                struct, self.all_struct_members[struct], struct, False
-            )
+            self.write_field_namespace(struct, self.all_struct_members[struct], struct)
 
         for union in self.schema_unions:
-            self.write_field_namespace(
-                union, self.all_union_members[union], union, False
-            )
+            self.write_field_namespace(union, self.all_union_members[union], union)
 
         for command in self.schema_commands:
-            return_type, _, params = self.all_cmd_params[command]
-            self.write_field_namespace(
-                self.get_command_api_element_name(command),
-                params,
-                command,
-                True,
-                return_type=return_type
-            )
+            _, _, params = self.all_cmd_params[command]
+            self.write_field_namespace(self.get_command_api_element_name(command), params, command)
 
         write('GFXRECON_END_NAMESPACE(fields)', file=self.outFile)
         write('GFXRECON_END_NAMESPACE(vulkan)', file=self.outFile)
@@ -1580,8 +1630,8 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
 
     def write_schemas(self):
         write(
-            "// A structure's Fields are the TypeList in the Schema specialization for its API element, in API order. A command's\n"
-            "// are the same, ending with its Return Field. A union's Schema lists Alternatives instead.",
+            "// A structure's Fields are the TypeList in the Schema specialization for its API element, in API order. A union's\n"
+            "// Schema lists Alternatives instead. A command's Schema lists Parameters, and declares Return.",
             file=self.outFile
         )
         self.newline()
@@ -1610,14 +1660,21 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
             )
             self.newline()
 
+        write('// A command\'s Schema lists Parameters, the Fields of its parameters in API order, and declares Return, the', file=self.outFile)
+        write('// type description of the value the command returns. Return is not a Field: the API gives that value no name.', file=self.outFile)
+        self.newline()
+
         for command in self.schema_commands:
-            _, _, params = self.all_cmd_params[command]
+            return_type, _, params = self.all_cmd_params[command]
             api_element = self.get_command_api_element_name(command)
             names = [value.name for value in params]
-            names.append(self.RETURN_FIELD_NAME)
             write(
                 self.make_schema_specialization(
-                    'vulkan::api_elements::{}'.format(api_element), api_element, names
+                    'vulkan::api_elements::{}'.format(api_element),
+                    api_element,
+                    names,
+                    'Parameters',
+                    self.get_api_element_path(self.clean_return_type(return_type)),
                 ),
                 file=self.outFile
             )
@@ -1632,8 +1689,12 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         return [enum for enum in self.get_native_enumerated_types() if enum in self.bitmask_types]
 
     def get_command_api_elements(self):
-        """Returns every command API element, in command order: the command name without its vk prefix."""
+        """Returns the command API elements with a Schema, in command order."""
         return [self.get_command_api_element_name(command) for command in self.schema_commands]
+
+    def get_decoded_command_api_elements(self):
+        """Returns every command API element, in command order."""
+        return [self.get_command_api_element_name(command) for command in self.decoded_commands]
 
     def get_decodable_structure_api_elements(self):
         """Returns the structure API elements with a Decoded_ wrapper, by name."""
@@ -1678,16 +1739,42 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         body = ['GFXRECON_BEGIN_NAMESPACE({})'.format(list_file.namespace), '']
         body.extend(list_file.preamble)
 
-        for comment, selection, line in list_file.lists:
+        for comment, selection, line, *footer in list_file.lists:
             if comment:
                 body.append(comment)
             for entry in getattr(self, selection)():
                 # A selection returns each API element's name, or the names its line takes.
                 names = entry if isinstance(entry, dict) else {'name': entry, 'stem': entry[2:]}
                 body.append(line.format(**names))
+            body.extend(footer)
             body.append('')
 
         body.append('GFXRECON_END_NAMESPACE({})'.format(list_file.namespace))
+        write('\n'.join(body), file=self.outFile)
+
+    def make_command_wrapper(self, command):
+        """Returns the Decoded_ wrapper of one command: DecodedCommandBase over the command's args structure."""
+        return 'struct Decoded_{} : DecodedCommandBase<{}> {{}};'.format(
+            self.get_command_api_element_name(command),
+            VulkanBaseGenerator.make_args_struct_name(command, namespace='args::')
+        )
+
+    def write_command_decoders(self):
+        """Writes the Decoded_ wrapper of every command with a Schema."""
+        body = [
+            'GFXRECON_BEGIN_NAMESPACE(decode)',
+            '',
+            '// The Decoded_ wrapper of every command with a Schema: the store the command decodes into. It derives from the',
+            '// command\'s args structure, which holds the parameters and the returned value, and DecodedCommandBase adds',
+            '// decoded_value, which points at the command API element\'s Arguments, and call_info.',
+            '// The commands are every command but those framework/generated/khronos_generators/vulkan_generators/',
+            '// blacklists.json "functions-all" lists, plus those its "functions-all-except-schema" lists.',
+            '',
+        ]
+
+        body.extend(self.make_command_wrapper(command) for command in self.schema_commands)
+        body.append('')
+        body.append('GFXRECON_END_NAMESPACE(decode)')
         write('\n'.join(body), file=self.outFile)
 
     def catalog_type_list(self, name, comment, elements):
@@ -1782,20 +1869,50 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
 
         self.newline()
         write(
-            '// Every command schema has exactly one return Field, which is what HasCommandSchema tests through',
+            '// Every command with a Schema has a command Schema and no Fields list, and its args:: structure declares a\n'
+            '// parameter as the API element\'s own type exactly when the parameter is a SimpleValueField, which\n'
+            '// CopyDecodedValueToArgs assigns from the Arguments, or a generic handle, which the decode walk writes as a\n'
+            '// capture id.\n'
+            'template <typename Args>\n'
+            'struct ArgsDisagreesOnSimple\n'
+            '{\n'
+            '    template <typename Field>\n'
+            '    constexpr bool operator()(Field) const\n'
+            '    {\n'
+            '        return schema::StoresElementField<Args, Field> !=\n'
+            '               (schema::SimpleValueField<Field> || schema::FieldWithObjectType<Field>);\n'
+            '    }\n'
+            '};',
             file=self.outFile
         )
-        write('// TypeListSole_t.', file=self.outFile)
 
         for command in self.schema_commands:
             api_element = 'schema::vulkan::api_elements::{}'.format(self.get_command_api_element_name(command))
+            args_struct = VulkanBaseGenerator.make_args_struct_name(command, namespace='args::')
             write('static_assert(schema::HasCommandSchema<{}>);'.format(api_element), file=self.outFile)
+            write('static_assert(!schema::HasSchemaFields<{}>);'.format(api_element), file=self.outFile)
+            write(
+                'static_assert(util::TypeListCountIf(schema::Schema<{}>::Parameters{{}}, ArgsDisagreesOnSimple<{}>{{}}) == 0);'
+                .format(api_element, args_struct),
+                file=self.outFile
+            )
 
         self.newline()
         write(
-            '// Decoded_X::api_element and args::X::api_element, from the struct-decoders and args generators,\n'
-            '// against binding::DecodedTypeOf, which generated/generated_vulkan_decoded_type.h specializes. A\n'
-            '// mis-paired line in either fails here.',
+            '// A command the field walk cannot read has a command API element and no Schema\n'
+            '// (blacklists.json "functions-all-except-api-element").',
+            file=self.outFile
+        )
+
+        for command in self.custom_commands:
+            api_element = 'schema::vulkan::api_elements::{}'.format(self.get_command_api_element_name(command))
+            write('static_assert(!schema::HasCommandSchema<{}>);'.format(api_element), file=self.outFile)
+
+        self.newline()
+        write(
+            '// Decoded_X::api_element, from the struct-decoders and command-decoders generators and from the\n'
+            '// hand-written command wrappers, against binding::DecodedTypeOf, which\n'
+            '// generated/generated_vulkan_decoded_type.h specializes. A mis-paired line in either fails here.',
             file=self.outFile
         )
 
@@ -1808,13 +1925,14 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
 
         self.newline()
 
-        for command in self.schema_commands:
+        for command in self.decoded_commands:
             api_element = self.get_command_api_element_name(command)
             write(
-                'static_assert(std::is_same_v<binding::DecodedTypeOf_t<typename args::{api_element}::api_element>, '
-                'args::{api_element}>);'.format(api_element=api_element),
+                'static_assert(std::is_same_v<binding::DecodedTypeOf_t<typename Decoded_{api_element}::api_element>, '
+                'Decoded_{api_element}>);'.format(api_element=api_element),
                 file=self.outFile
             )
+            write('static_assert(binding::DecodedWrapper<Decoded_{}>);'.format(api_element), file=self.outFile)
 
         self.newline()
         write(
@@ -2172,6 +2290,13 @@ class VulkanSchemaGenerator(VulkanSchemaBaseGenerator):
 
     def write_part(self):
         self.write_schema_part(self.write_schemas)
+
+
+class VulkanCommandDecodersGenerator(VulkanSchemaBaseGenerator):
+    """Generates generated_vulkan_command_decoders.h: the Decoded_ wrappers of the commands."""
+
+    def write_part(self):
+        self.write_command_decoders()
 
 
 class VulkanCatalogGenerator(VulkanSchemaBaseGenerator):

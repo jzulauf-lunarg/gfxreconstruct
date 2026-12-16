@@ -22,9 +22,8 @@
 # IN THE SOFTWARE.
 
 import sys
-from khronos_base_generator import ValueInfo
+from khronos_base_generator import write
 from vulkan_base_generator import VulkanBaseGenerator, VulkanBaseGeneratorOptions
-from khronos_decoder_body_generator import KhronosDecoderBodyGenerator
 
 class VulkanDecoderBodyGeneratorOptions(VulkanBaseGeneratorOptions):
     """Options for generating a C++ class for Vulkan API parameter decoding."""
@@ -53,35 +52,24 @@ class VulkanDecoderBodyGeneratorOptions(VulkanBaseGeneratorOptions):
         )
 
         self.begin_end_file_data.specific_headers.extend((
-            'decode/handle_pointer_decoder.h',
-            'decode/pointer_decoder.h',
-            'decode/string_array_decoder.h',
-            'decode/string_decoder.h',
-            'decode/struct_pointer_decoder.h',
-            'decode/value_decoder.h',
-            'decode/vulkan_decode_struct.h',
-            'decode/vulkan_decoder_args.h',
-            'decode/vulkan_pnext_node.h',
+            'decode/vulkan_decode_command_impl.h',
+            'generated/generated_vulkan_call_id.h',
             'generated/generated_vulkan_decoder.h',
-            'generated/generated_vulkan_decoder_args.h',
             'util/defines.h',
         ))
         self.begin_end_file_data.system_headers.append('cstddef')
         self.begin_end_file_data.namespaces.extend(('gfxrecon', 'decode'))
 
 
-class VulkanDecoderBodyGenerator(VulkanBaseGenerator, KhronosDecoderBodyGenerator):
+class VulkanDecoderBodyGenerator(VulkanBaseGenerator):
     """VulkanDecoderBodyGenerator - subclass of VulkanBaseGenerator.
-    Generates C++ member functions for the VulkanDecoder class responsible for decoding
-    Vulkan API call parameter data.
-    Generate a C++ class for Vulkan API parameter decoding.
+    Generates VulkanDecoder::DecodeFunctionCall, which visits the command API element of the call id and decodes the
+    command with VulkanDecoderBase::DecodeCommand. No function is generated for a command.
     """
 
     def __init__(
         self, err_file=sys.stderr, warn_file=sys.stderr, diag_file=sys.stdout
     ):
-        KhronosDecoderBodyGenerator.__init__(self)
-
         VulkanBaseGenerator.__init__(
             self,
             err_file=err_file,
@@ -92,72 +80,30 @@ class VulkanDecoderBodyGenerator(VulkanBaseGenerator, KhronosDecoderBodyGenerato
     def endFile(self):
         """Method override."""
         self.newline()
-        self.generate_commands()
-
-        self.newline()
-        # Generate the VulkanDecoder::DecodeFunctionCall method for all of the commands processed by the generator.
-        self.generate_decode_cases()
+        write(
+            '// Decodes one function call. binding::vulkan::VisitCommand finds the command API element of call_id, and\n'
+            '// DecodeCommand decodes the command and delivers it to the Consumers. A call id with no command API element\n'
+            '// reaches VulkanDecoderBase::DecodeFunctionCall.\n'
+            'void VulkanDecoder::DecodeFunctionCall(format::ApiCallId             call_id,\n'
+            '                                       const ApiCallInfo&            call_info,\n'
+            '                                       const uint8_t*                parameter_buffer,\n'
+            '                                       size_t                        buffer_size)\n'
+            '{\n'
+            '    binding::vulkan::VisitCommand(\n'
+            '        call_id,\n'
+            '        [this](auto command, format::ApiCallId, const ApiCallInfo& info, const uint8_t* buffer, size_t size) {\n'
+            '            DecodeCommand(command, info, buffer, size);\n'
+            '        },\n'
+            '        [this](format::ApiCallId id, const ApiCallInfo& info, const uint8_t* buffer, size_t size) {\n'
+            '            VulkanDecoderBase::DecodeFunctionCall(id, info, buffer, size);\n'
+            '        },\n'
+            '        call_info,\n'
+            '        parameter_buffer,\n'
+            '        buffer_size);\n'
+            '}',
+            file=self.outFile
+        )
         self.newline()
 
         # Finish processing in superclass
         VulkanBaseGenerator.endFile(self)
-
-
-    def make_cmd_body(self, return_type, name, values):
-        """Generate C++ code for the decoder method body."""
-        preamble = ''
-        main_body = ''
-        epilogue = ''
-        arg_names = []
-        has_base_header_to_peak = False
-
-        # Declare args.
-        args_struct_name = VulkanBaseGenerator.make_args_struct_name(name, namespace='args::')
-        main_body += f'    {args_struct_name} args;\n'
-
-        if len(values) > 0 or (return_type and return_type != 'void'):
-            arg_names.append('args')
-
-        # Blank line after declarations.
-        if values or return_type:
-            main_body += '\n'
-
-        if has_base_header_to_peak:
-            main_body += '    bool     peak_is_null    = false;\n'
-            main_body += '    bool     peak_is_struct  = false;\n'
-            main_body += '    bool     peak_has_length = false;\n'
-            main_body += '    size_t   peak_length{};\n'
-            main_body += '    uint32_t peak_structure_type = 0;\n'
-
-        # Decode() method calls for pointer decoder wrappers.
-        prefix = self.get_param_prefix()
-        for value in values:
-            preamble, main_body, epilogue = KhronosDecoderBodyGenerator.make_decode_invocation(
-                self, value, preamble, main_body, epilogue, target_prefix=prefix
-            )
-        if return_type and return_type != 'void':
-            preamble, main_body, epilogue = KhronosDecoderBodyGenerator.make_decode_invocation(
-                self, ValueInfo('args.result', return_type, return_type, prefix=prefix), preamble, main_body, epilogue
-            )
-
-        # Blank line after Decode() method invocations.
-        if values or return_type:
-            main_body += '\n'
-
-        # Make the argument list for the API call
-        arglist = ', '.join([arg_name for arg_name in arg_names])
-
-        if arglist[-2:] == ', ':
-            arglist = arglist[:-2]
-        arglist = 'call_info, ' + arglist
-
-        main_body += '    for (auto consumer : GetConsumers())\n'
-        main_body += '    {\n'
-        main_body += f'        consumer->Process_{name}({arglist});\n'
-        main_body += '    }\n'
-
-        if len(preamble) > 0:
-            preamble += '\n'
-        body = preamble + main_body + epilogue
-
-        return body

@@ -30,6 +30,7 @@
 #include "format/format.h"
 #include "format/platform_types.h"
 #include "generated/generated_vulkan_consumer.h"
+#include "generated/generated_vulkan_command_decoders.h"
 #include "util/defines.h"
 #include "decoder_util.h"
 
@@ -232,46 +233,33 @@ class VulkanDecoderBase : public ApiDecoder
   protected:
     const std::vector<VulkanConsumer*>& GetConsumers() const { return consumers_; }
 
+    // Decodes one command and delivers it to every Consumer, and returns the bytes read. Command is the command API
+    // element, passed as a tag. Creates the command's Decoded_ wrapper, binding::DecodedTypeOf_t<Command>, and its
+    // Arguments on the stack; calls Decode for the wrapper; calls CopyDecodedValueToArgs; calls Emit; calls Epilog.
+    // NOTE: MUST be called between DecodeAllocator::Begin() and End(): the decoders the wrapper holds allocate from it.
+    // Defined in decode/vulkan_decode_command_impl.h.
+    template <typename Command>
+    size_t DecodeCommand(Command, const ApiCallInfo& call_info, const uint8_t* parameter_buffer, size_t buffer_size);
+
   private:
-    size_t Decode_vkUpdateDescriptorSetWithTemplate(const ApiCallInfo& call_info,
-                                                    const uint8_t*     parameter_buffer,
-                                                    size_t             buffer_size);
+    // Calls Process(wrapper.call_info, wrapper) on every Consumer: the wrapper binds to the Process overload that
+    // takes its args:: base. Defined in decode/vulkan_decode_command_impl.h.
+    template <typename Wrapper>
+    void Emit(Wrapper& wrapper);
 
-    static size_t DecodeArgs_vkCmdPushDescriptorSetWithTemplate(const uint8_t* parameter_buffer,
-                                                                size_t         buffer_size,
-                                                                args::CmdPushDescriptorSetWithTemplate& args);
+    // Epilog is the step after the Consumers have processed a command. It does nothing for a command with no
+    // overload below.
+    template <typename Wrapper>
+    void Epilog(Wrapper&)
+    {}
 
-    size_t Decode_vkCmdPushDescriptorSetWithTemplate(const ApiCallInfo& call_info,
-                                                     const uint8_t*     parameter_buffer,
-                                                     size_t             buffer_size);
+    // Keeps the decoders of a create call that a deferred operation completes: the pipelines are created when the
+    // operation is joined, after this call's wrapper is destroyed. Stops DecodeAllocator from clearing at End() until
+    // the join.
+    void Epilog(Decoded_vkCreateRayTracingPipelinesKHR& wrapper);
 
-    size_t Decode_vkCmdPushDescriptorSetWithTemplateKHR(const ApiCallInfo& call_info,
-                                                        const uint8_t*     parameter_buffer,
-                                                        size_t             buffer_size);
-
-    static size_t DecodeArgs_vkCmdPushDescriptorSetWithTemplate2(const uint8_t* parameter_buffer,
-                                                                 size_t         buffer_size,
-                                                                 args::CmdPushDescriptorSetWithTemplate2& args);
-
-    size_t Decode_vkCmdPushDescriptorSetWithTemplate2(const ApiCallInfo& call_info,
-                                                      const uint8_t*     parameter_buffer,
-                                                      size_t             buffer_size);
-
-    size_t Decode_vkCmdPushDescriptorSetWithTemplate2KHR(const ApiCallInfo& call_info,
-                                                         const uint8_t*     parameter_buffer,
-                                                         size_t             buffer_size);
-
-    size_t Decode_vkUpdateDescriptorSetWithTemplateKHR(const ApiCallInfo& call_info,
-                                                       const uint8_t*     parameter_buffer,
-                                                       size_t             buffer_size);
-
-    size_t Decode_vkCreateRayTracingPipelinesKHR(const ApiCallInfo& call_info,
-                                                 const uint8_t*     parameter_buffer,
-                                                 size_t             buffer_size);
-
-    size_t Decode_vkDeferredOperationJoinKHR(const ApiCallInfo& call_info,
-                                             const uint8_t*     parameter_buffer,
-                                             size_t             buffer_size);
+    // Releases the decoders the create call kept for the operation, and lets DecodeAllocator clear at End() again.
+    void Epilog(Decoded_vkDeferredOperationJoinKHR& wrapper);
 
   private:
     std::vector<VulkanConsumer*> consumers_;

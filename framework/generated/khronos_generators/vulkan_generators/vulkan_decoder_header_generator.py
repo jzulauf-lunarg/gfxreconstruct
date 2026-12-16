@@ -22,8 +22,8 @@
 # IN THE SOFTWARE.
 
 import sys
+from khronos_base_generator import write
 from vulkan_base_generator import VulkanBaseGenerator, VulkanBaseGeneratorOptions
-from khronos_decoder_header_generator import KhronosDecoderHeaderGenerator
 
 class VulkanDecoderHeaderGeneratorOptions(VulkanBaseGeneratorOptions):
     """Options for generating a C++ class declaration for Vulkan API parameter decoding."""
@@ -58,7 +58,7 @@ class VulkanDecoderHeaderGeneratorOptions(VulkanBaseGeneratorOptions):
         ))
         self.begin_end_file_data.namespaces.extend(('gfxrecon', 'decode'))
 
-class VulkanDecoderHeaderGenerator(VulkanBaseGenerator, KhronosDecoderHeaderGenerator):
+class VulkanDecoderHeaderGenerator(VulkanBaseGenerator):
     """VulkanDecoderHeaderGenerator - subclass of VulkanBaseGenerator.
     Generates C++ member declarations for the VulkanDecoder class responsible for decoding
     Vulkan API call parameter data.
@@ -76,8 +76,23 @@ class VulkanDecoderHeaderGenerator(VulkanBaseGenerator, KhronosDecoderHeaderGene
         )
 
     def endFile(self):
-        """Method override."""
-        KhronosDecoderHeaderGenerator.write_decoder_header_content(self)
+        """Method override. Writes the VulkanDecoder class: DecodeFunctionCall alone. The class has no member function
+        for a command: VulkanDecoderBase::DecodeCommand decodes every command."""
+        write(
+            'class VulkanDecoder : public VulkanDecoderBase\n'
+            '{\n'
+            '  public:\n'
+            '    VulkanDecoder() { }\n'
+            '\n'
+            '    virtual ~VulkanDecoder() override { }\n'
+            '\n'
+            '    virtual void DecodeFunctionCall(format::ApiCallId             call_id,\n'
+            '                                    const ApiCallInfo&            call_info,\n'
+            '                                    const uint8_t*                parameter_buffer,\n'
+            '                                    size_t                        buffer_size) override;\n'
+            '};',
+            file=self.outFile
+        )
 
         # Finish processing in superclass
         VulkanBaseGenerator.endFile(self)

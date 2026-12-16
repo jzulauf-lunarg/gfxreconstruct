@@ -24,7 +24,7 @@
 
 #include "decode/vulkan_decoder_base.h"
 
-#include "decode/descriptor_update_template_decoder.h"
+#include "decode/decode_allocator.h"
 #include "decode/pointer_decoder.h"
 #include "decode/value_decoder.h"
 #include "decode/vulkan_resource_aliasing_groups.h"
@@ -367,253 +367,39 @@ void VulkanDecoderBase::DispatchInitSubresourceCommand(const format::InitSubreso
     }
 }
 
-size_t VulkanDecoderBase::Decode_vkUpdateDescriptorSetWithTemplate(const ApiCallInfo& call_info,
-                                                                   const uint8_t*     parameter_buffer,
-                                                                   size_t             buffer_size)
+void VulkanDecoderBase::Epilog(Decoded_vkCreateRayTracingPipelinesKHR& wrapper)
 {
-    size_t bytes_read = 0;
-
-    args::UpdateDescriptorSetWithTemplate args;
-
-    bytes_read +=
-        ValueDecoder::DecodeHandleIdValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.device);
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.descriptorSet);
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.descriptorUpdateTemplate);
-    bytes_read += args.pData.Decode((parameter_buffer + bytes_read), (buffer_size - bytes_read));
-
-    for (auto consumer : consumers_)
-    {
-        consumer->Process_vkUpdateDescriptorSetWithTemplate(call_info, args);
-    }
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::DecodeArgs_vkCmdPushDescriptorSetWithTemplate(const uint8_t* parameter_buffer,
-                                                                        size_t         buffer_size,
-                                                                        args::CmdPushDescriptorSetWithTemplate& args)
-{
-    size_t bytes_read = 0;
-
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.commandBuffer);
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.descriptorUpdateTemplate);
-    bytes_read +=
-        ValueDecoder::DecodeHandleIdValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.layout);
-    bytes_read +=
-        ValueDecoder::DecodeUInt32Value((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.set);
-    bytes_read += args.pData.Decode((parameter_buffer + bytes_read), (buffer_size - bytes_read));
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::Decode_vkCmdPushDescriptorSetWithTemplate(const ApiCallInfo& call_info,
-                                                                    const uint8_t*     parameter_buffer,
-                                                                    size_t             buffer_size)
-{
-    args::CmdPushDescriptorSetWithTemplate args;
-    const size_t bytes_read = DecodeArgs_vkCmdPushDescriptorSetWithTemplate(parameter_buffer, buffer_size, args);
-
-    for (auto consumer : consumers_)
-    {
-        consumer->Process_vkCmdPushDescriptorSetWithTemplate(call_info, args);
-    }
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::Decode_vkCmdPushDescriptorSetWithTemplateKHR(const ApiCallInfo& call_info,
-                                                                       const uint8_t*     parameter_buffer,
-                                                                       size_t             buffer_size)
-{
-    args::CmdPushDescriptorSetWithTemplateKHR args;
-    const size_t bytes_read = DecodeArgs_vkCmdPushDescriptorSetWithTemplate(parameter_buffer, buffer_size, args);
-
-    for (auto consumer : consumers_)
-    {
-        consumer->Process_vkCmdPushDescriptorSetWithTemplateKHR(call_info, args);
-    }
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::DecodeArgs_vkCmdPushDescriptorSetWithTemplate2(const uint8_t* parameter_buffer,
-                                                                         size_t         buffer_size,
-                                                                         args::CmdPushDescriptorSetWithTemplate2& args)
-{
-    size_t bytes_read = 0;
-
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.commandBuffer);
-    bytes_read +=
-        args.pPushDescriptorSetWithTemplateInfo.Decode((parameter_buffer + bytes_read), (buffer_size - bytes_read));
-    bytes_read += args.pPushDescriptorSetWithTemplateInfo.GetMetaStructPointer()->pData.Decode(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read));
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::Decode_vkCmdPushDescriptorSetWithTemplate2(const ApiCallInfo& call_info,
-                                                                     const uint8_t*     parameter_buffer,
-                                                                     size_t             buffer_size)
-{
-    args::CmdPushDescriptorSetWithTemplate2 args;
-    const size_t bytes_read = DecodeArgs_vkCmdPushDescriptorSetWithTemplate2(parameter_buffer, buffer_size, args);
-
-    for (auto consumer : consumers_)
-    {
-        consumer->Process_vkCmdPushDescriptorSetWithTemplate2(call_info, args);
-    }
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::Decode_vkCmdPushDescriptorSetWithTemplate2KHR(const ApiCallInfo& call_info,
-                                                                        const uint8_t*     parameter_buffer,
-                                                                        size_t             buffer_size)
-{
-    args::CmdPushDescriptorSetWithTemplate2KHR args;
-    const size_t bytes_read = DecodeArgs_vkCmdPushDescriptorSetWithTemplate2(parameter_buffer, buffer_size, args);
-
-    for (auto consumer : consumers_)
-    {
-        consumer->Process_vkCmdPushDescriptorSetWithTemplate2KHR(call_info, args);
-    }
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::Decode_vkUpdateDescriptorSetWithTemplateKHR(const ApiCallInfo& call_info,
-                                                                      const uint8_t*     parameter_buffer,
-                                                                      size_t             buffer_size)
-{
-    size_t bytes_read = 0;
-
-    args::UpdateDescriptorSetWithTemplateKHR args;
-
-    bytes_read +=
-        ValueDecoder::DecodeHandleIdValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.device);
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.descriptorSet);
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.descriptorUpdateTemplate);
-    bytes_read += args.pData.Decode((parameter_buffer + bytes_read), (buffer_size - bytes_read));
-
-    for (auto consumer : consumers_)
-    {
-        consumer->Process_vkUpdateDescriptorSetWithTemplateKHR(call_info, args);
-    }
-
-    return bytes_read;
-}
-
-size_t VulkanDecoderBase::Decode_vkCreateRayTracingPipelinesKHR(const ApiCallInfo& call_info,
-                                                                const uint8_t*     parameter_buffer,
-                                                                size_t             buffer_size)
-{
-    size_t bytes_read = 0;
-
-    args::CreateRayTracingPipelinesKHR args;
-
-    bytes_read +=
-        ValueDecoder::DecodeHandleIdValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.device);
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.deferredOperation);
-    bytes_read += ValueDecoder::DecodeHandleIdValue(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.pipelineCache);
-    bytes_read += ValueDecoder::DecodeUInt32Value(
-        (parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.createInfoCount);
-    bytes_read += args.pCreateInfos.Decode((parameter_buffer + bytes_read), (buffer_size - bytes_read));
-    bytes_read += args.pAllocator.Decode((parameter_buffer + bytes_read), (buffer_size - bytes_read));
-    bytes_read += args.pPipelines.Decode((parameter_buffer + bytes_read), (buffer_size - bytes_read));
-    bytes_read +=
-        ValueDecoder::DecodeEnumValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.result);
-
-    for (auto consumer : GetConsumers())
-    {
-        consumer->Process_vkCreateRayTracingPipelinesKHR(call_info, args);
-    }
-
-    if (args.deferredOperation)
+    if (wrapper.deferredOperation)
     {
         DecodeAllocator::TurnOffEndCanClear();
         DeferredOperationFunctionCallData record;
-        record.pCreateInfos                                             = std::move(args.pCreateInfos);
-        record.pAllocator                                               = std::move(args.pAllocator);
-        record.pPipelines                                               = std::move(args.pPipelines);
-        record_deferred_operation_function_call[args.deferredOperation] = std::move(record);
+        record.pCreateInfos                                                = std::move(wrapper.pCreateInfos);
+        record.pAllocator                                                  = std::move(wrapper.pAllocator);
+        record.pPipelines                                                  = std::move(wrapper.pPipelines);
+        record_deferred_operation_function_call[wrapper.deferredOperation] = std::move(record);
     }
-    return bytes_read;
 }
 
-size_t VulkanDecoderBase::Decode_vkDeferredOperationJoinKHR(const ApiCallInfo& call_info,
-                                                            const uint8_t*     parameter_buffer,
-                                                            size_t             buffer_size)
+void VulkanDecoderBase::Epilog(Decoded_vkDeferredOperationJoinKHR& wrapper)
 {
-    size_t bytes_read = 0;
-
-    args::DeferredOperationJoinKHR args;
-
-    bytes_read +=
-        ValueDecoder::DecodeHandleIdValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.device);
-    bytes_read +=
-        ValueDecoder::DecodeHandleIdValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.operation);
-    bytes_read +=
-        ValueDecoder::DecodeEnumValue((parameter_buffer + bytes_read), (buffer_size - bytes_read), &args.result);
-
-    for (auto consumer : GetConsumers())
-    {
-        consumer->Process_vkDeferredOperationJoinKHR(call_info, args);
-    }
-
     DecodeAllocator::TurnOnEndCanClear();
-    auto it = record_deferred_operation_function_call.find(args.operation);
+    auto it = record_deferred_operation_function_call.find(wrapper.operation);
     if (it != record_deferred_operation_function_call.end())
     {
         record_deferred_operation_function_call.erase(it);
     }
-    return bytes_read;
 }
 
+// Receives a call id that has no command API element: the call is not decoded.
 void VulkanDecoderBase::DecodeFunctionCall(format::ApiCallId  call_id,
                                            const ApiCallInfo& call_info,
                                            const uint8_t*     parameter_buffer,
                                            size_t             buffer_size)
 {
+    GFXRECON_UNREFERENCED_PARAMETER(call_id);
     GFXRECON_UNREFERENCED_PARAMETER(call_info);
-
-    switch (call_id)
-    {
-        case format::ApiCallId::ApiCall_vkUpdateDescriptorSetWithTemplate:
-            Decode_vkUpdateDescriptorSetWithTemplate(call_info, parameter_buffer, buffer_size);
-            break;
-        case format::ApiCallId::ApiCall_vkCmdPushDescriptorSetWithTemplate:
-            Decode_vkCmdPushDescriptorSetWithTemplate(call_info, parameter_buffer, buffer_size);
-            break;
-        case format::ApiCallId::ApiCall_vkCmdPushDescriptorSetWithTemplateKHR:
-            Decode_vkCmdPushDescriptorSetWithTemplateKHR(call_info, parameter_buffer, buffer_size);
-            break;
-        case format::ApiCallId::ApiCall_vkUpdateDescriptorSetWithTemplateKHR:
-            Decode_vkUpdateDescriptorSetWithTemplateKHR(call_info, parameter_buffer, buffer_size);
-            break;
-        case format::ApiCallId::ApiCall_vkCreateRayTracingPipelinesKHR:
-            Decode_vkCreateRayTracingPipelinesKHR(call_info, parameter_buffer, buffer_size);
-            break;
-        case format::ApiCallId::ApiCall_vkCmdPushDescriptorSetWithTemplate2:
-            Decode_vkCmdPushDescriptorSetWithTemplate2(call_info, parameter_buffer, buffer_size);
-            break;
-        case format::ApiCallId::ApiCall_vkCmdPushDescriptorSetWithTemplate2KHR:
-            Decode_vkCmdPushDescriptorSetWithTemplate2KHR(call_info, parameter_buffer, buffer_size);
-            break;
-        case format::ApiCallId::ApiCall_vkDeferredOperationJoinKHR:
-            Decode_vkDeferredOperationJoinKHR(call_info, parameter_buffer, buffer_size);
-            break;
-        default:
-            break;
-    }
+    GFXRECON_UNREFERENCED_PARAMETER(parameter_buffer);
+    GFXRECON_UNREFERENCED_PARAMETER(buffer_size);
 }
 
 void VulkanDecoderBase::DispatchSetTlasToBlasDependencyCommand(format::HandleId                     tlas,
