@@ -1,7 +1,5 @@
 /*
-** Copyright (c) 2018-2023 Valve Corporation
-** Copyright (c) 2018-2026 LunarG, Inc.
-** Copyright (c) 2023 Advanced Micro Devices, Inc.
+** Copyright (c) 2026 LunarG, Inc.
 **
 ** Permission is hereby granted, free of charge, to any person obtaining a
 ** copy of this software and associated documentation files (the "Software"),
@@ -22,41 +20,37 @@
 ** DEALINGS IN THE SOFTWARE.
 */
 
-/*
-** This file is generated from the Khronos Vulkan XML API Registry.
-**
-*/
+// VulkanDecoder: the decoder of Vulkan function calls. DecodeFunctionCall decodes one call through
+// VulkanDecoderBase::DecodeCommand and delivers it to the Consumers; VulkanDecoderBase holds everything else. No
+// member function exists for a command.
 
-#ifndef  GFXRECON_GENERATED_VULKAN_DECODER_H
-#define  GFXRECON_GENERATED_VULKAN_DECODER_H
+#ifndef GFXRECON_DECODE_VULKAN_DECODER_H
+#define GFXRECON_DECODE_VULKAN_DECODER_H
 
+#include "decode/api_decoder.h"
 #include "decode/vulkan_decoder_base.h"
+#include "format/api_call_id.h"
 #include "util/defines.h"
 
-#include "vulkan/vulkan.h"
-#include "vk_video/vulkan_video_codec_h264std.h"
-#include "vk_video/vulkan_video_codec_h264std_decode.h"
-#include "vk_video/vulkan_video_codec_h264std_encode.h"
-#include "vk_video/vulkan_video_codec_h265std.h"
-#include "vk_video/vulkan_video_codec_h265std_decode.h"
-#include "vk_video/vulkan_video_codec_h265std_encode.h"
-#include "vk_video/vulkan_video_codecs_common.h"
+#include <cstddef>
+#include <cstdint>
 
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
+
 class VulkanDecoder : public VulkanDecoderBase
 {
   public:
-    VulkanDecoder() { }
-
-    virtual ~VulkanDecoder() override { }
-
-    virtual void DecodeFunctionCall(format::ApiCallId             call_id,
-                                    const ApiCallInfo&            call_info,
-                                    const uint8_t*                parameter_buffer,
-                                    size_t                        buffer_size) override;
+    // Decodes one function call. binding::vulkan::VisitCommand finds the command API element of call_id, and
+    // DecodeCommand decodes the command and delivers it to the Consumers. A call id with no command API element
+    // reaches VulkanDecoderBase::DecodeFunctionCall, which decodes nothing.
+    void DecodeFunctionCall(format::ApiCallId  call_id,
+                            const ApiCallInfo& call_info,
+                            const uint8_t*     parameter_buffer,
+                            size_t             buffer_size) override;
 };
+
 GFXRECON_END_NAMESPACE(decode)
 GFXRECON_END_NAMESPACE(gfxrecon)
 
-#endif // GFXRECON_GENERATED_VULKAN_DECODER_H
+#endif // GFXRECON_DECODE_VULKAN_DECODER_H

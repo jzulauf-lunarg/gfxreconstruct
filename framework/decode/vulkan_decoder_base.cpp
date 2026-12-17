@@ -28,6 +28,7 @@
 #include "decode/pointer_decoder.h"
 #include "decode/value_decoder.h"
 #include "decode/vulkan_resource_aliasing_groups.h"
+#include "util/logging.h"
 #include "util/platform.h"
 
 #include <algorithm>
@@ -367,14 +368,106 @@ void VulkanDecoderBase::DispatchInitSubresourceCommand(const format::InitSubreso
     }
 }
 
+// Each body is a template over the wrapper, so the core and the KHR wrapper, two types with the same members, share
+// it.
+
+template <typename Wrapper>
+static size_t DecodeUpdateDescriptorSetWithTemplate(const uint8_t* buffer, size_t buffer_size, Wrapper* wrapper)
+{
+    GFXRECON_ASSERT((wrapper != nullptr) && (wrapper->decoded_value != nullptr));
+
+    size_t bytes_read = 0;
+
+    bytes_read +=
+        ValueDecoder::DecodeHandleIdValue((buffer + bytes_read), (buffer_size - bytes_read), &wrapper->device);
+    bytes_read +=
+        ValueDecoder::DecodeHandleIdValue((buffer + bytes_read), (buffer_size - bytes_read), &wrapper->descriptorSet);
+    bytes_read += ValueDecoder::DecodeHandleIdValue(
+        (buffer + bytes_read), (buffer_size - bytes_read), &wrapper->descriptorUpdateTemplate);
+    bytes_read += wrapper->pData.Decode((buffer + bytes_read), (buffer_size - bytes_read));
+
+    return bytes_read;
+}
+
+template <typename Wrapper>
+static size_t DecodeCmdPushDescriptorSetWithTemplate(const uint8_t* buffer, size_t buffer_size, Wrapper* wrapper)
+{
+    GFXRECON_ASSERT((wrapper != nullptr) && (wrapper->decoded_value != nullptr));
+
+    size_t bytes_read = 0;
+
+    bytes_read +=
+        ValueDecoder::DecodeHandleIdValue((buffer + bytes_read), (buffer_size - bytes_read), &wrapper->commandBuffer);
+    bytes_read += ValueDecoder::DecodeHandleIdValue(
+        (buffer + bytes_read), (buffer_size - bytes_read), &wrapper->descriptorUpdateTemplate);
+    bytes_read +=
+        ValueDecoder::DecodeHandleIdValue((buffer + bytes_read), (buffer_size - bytes_read), &wrapper->layout);
+    bytes_read += ValueDecoder::DecodeUInt32Value(
+        (buffer + bytes_read), (buffer_size - bytes_read), &wrapper->decoded_value->set);
+    bytes_read += wrapper->pData.Decode((buffer + bytes_read), (buffer_size - bytes_read));
+
+    return bytes_read;
+}
+
+template <typename Wrapper>
+static size_t DecodeCmdPushDescriptorSetWithTemplate2(const uint8_t* buffer, size_t buffer_size, Wrapper* wrapper)
+{
+    GFXRECON_ASSERT((wrapper != nullptr) && (wrapper->decoded_value != nullptr));
+
+    size_t bytes_read = 0;
+
+    wrapper->pPushDescriptorSetWithTemplateInfo =
+        DecodeAllocator::Allocate<StructPointerDecoder<Decoded_VkPushDescriptorSetWithTemplateInfo>>();
+    auto& info = *wrapper->pPushDescriptorSetWithTemplateInfo;
+
+    bytes_read +=
+        ValueDecoder::DecodeHandleIdValue((buffer + bytes_read), (buffer_size - bytes_read), &wrapper->commandBuffer);
+    bytes_read += info.Decode((buffer + bytes_read), (buffer_size - bytes_read));
+    bytes_read += info.GetMetaStructPointer()->pData.Decode((buffer + bytes_read), (buffer_size - bytes_read));
+
+    wrapper->decoded_value->pPushDescriptorSetWithTemplateInfo = info.GetPointer();
+
+    return bytes_read;
+}
+
+size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkUpdateDescriptorSetWithTemplate* wrapper)
+{
+    return DecodeUpdateDescriptorSetWithTemplate(buffer, buffer_size, wrapper);
+}
+
+size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkUpdateDescriptorSetWithTemplateKHR* wrapper)
+{
+    return DecodeUpdateDescriptorSetWithTemplate(buffer, buffer_size, wrapper);
+}
+
+size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkCmdPushDescriptorSetWithTemplate* wrapper)
+{
+    return DecodeCmdPushDescriptorSetWithTemplate(buffer, buffer_size, wrapper);
+}
+
+size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkCmdPushDescriptorSetWithTemplateKHR* wrapper)
+{
+    return DecodeCmdPushDescriptorSetWithTemplate(buffer, buffer_size, wrapper);
+}
+
+size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkCmdPushDescriptorSetWithTemplate2* wrapper)
+{
+    return DecodeCmdPushDescriptorSetWithTemplate2(buffer, buffer_size, wrapper);
+}
+
+size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkCmdPushDescriptorSetWithTemplate2KHR* wrapper)
+{
+    return DecodeCmdPushDescriptorSetWithTemplate2(buffer, buffer_size, wrapper);
+}
+
 void VulkanDecoderBase::Epilog(Decoded_vkCreateRayTracingPipelinesKHR& wrapper)
 {
     if (wrapper.deferredOperation)
     {
         DecodeAllocator::TurnOffEndCanClear();
         DeferredOperationFunctionCallData record;
-        record.pCreateInfos                                                = std::move(wrapper.pCreateInfos);
-        record.pAllocator                                                  = std::move(wrapper.pAllocator);
+        record.pCreateInfos                                                = std::move(*wrapper.pCreateInfos);
+        record.pAllocator                                                  = std::move(*wrapper.pAllocator);
         record.pPipelines                                                  = std::move(wrapper.pPipelines);
         record_deferred_operation_function_call[wrapper.deferredOperation] = std::move(record);
     }
@@ -517,6 +610,85 @@ void VulkanDecoderBase::DispatchExecuteBlocksFromFile(format::ThreadId   thread_
     {
         consumer->ProcessExecuteBlocksFromFile(n_blocks, offset, filename);
     }
+}
+
+// The DecodedCommandToArgs overloads of the six commands with a hand-written decoder: each body is a template over
+// the wrapper, as the Decode bodies above are.
+
+template <typename Args, typename Wrapper>
+static Args UpdateDescriptorSetWithTemplateArgs(const Wrapper& wrapper)
+{
+    Args args{};
+
+    args.device                   = wrapper.device;
+    args.descriptorSet            = wrapper.descriptorSet;
+    args.descriptorUpdateTemplate = wrapper.descriptorUpdateTemplate;
+    args.pData                    = wrapper.pData;
+
+    return args;
+}
+
+template <typename Args, typename Wrapper>
+static Args CmdPushDescriptorSetWithTemplateArgs(const Wrapper& wrapper)
+{
+    GFXRECON_ASSERT(wrapper.decoded_value != nullptr);
+
+    Args args{};
+
+    args.commandBuffer            = wrapper.commandBuffer;
+    args.descriptorUpdateTemplate = wrapper.descriptorUpdateTemplate;
+    args.layout                   = wrapper.layout;
+    args.set                      = wrapper.decoded_value->set;
+    args.pData                    = wrapper.pData;
+
+    return args;
+}
+
+template <typename Args, typename Wrapper>
+static Args CmdPushDescriptorSetWithTemplate2Args(const Wrapper& wrapper)
+{
+    GFXRECON_ASSERT(wrapper.pPushDescriptorSetWithTemplateInfo != nullptr);
+
+    Args args{};
+
+    args.commandBuffer                      = wrapper.commandBuffer;
+    args.pPushDescriptorSetWithTemplateInfo = *wrapper.pPushDescriptorSetWithTemplateInfo;
+
+    return args;
+}
+
+args::UpdateDescriptorSetWithTemplate DecodedCommandToArgs(const Decoded_vkUpdateDescriptorSetWithTemplate& wrapper)
+{
+    return UpdateDescriptorSetWithTemplateArgs<args::UpdateDescriptorSetWithTemplate>(wrapper);
+}
+
+args::UpdateDescriptorSetWithTemplateKHR
+DecodedCommandToArgs(const Decoded_vkUpdateDescriptorSetWithTemplateKHR& wrapper)
+{
+    return UpdateDescriptorSetWithTemplateArgs<args::UpdateDescriptorSetWithTemplateKHR>(wrapper);
+}
+
+args::CmdPushDescriptorSetWithTemplate DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplate& wrapper)
+{
+    return CmdPushDescriptorSetWithTemplateArgs<args::CmdPushDescriptorSetWithTemplate>(wrapper);
+}
+
+args::CmdPushDescriptorSetWithTemplateKHR
+DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplateKHR& wrapper)
+{
+    return CmdPushDescriptorSetWithTemplateArgs<args::CmdPushDescriptorSetWithTemplateKHR>(wrapper);
+}
+
+args::CmdPushDescriptorSetWithTemplate2
+DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplate2& wrapper)
+{
+    return CmdPushDescriptorSetWithTemplate2Args<args::CmdPushDescriptorSetWithTemplate2>(wrapper);
+}
+
+args::CmdPushDescriptorSetWithTemplate2KHR
+DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplate2KHR& wrapper)
+{
+    return CmdPushDescriptorSetWithTemplate2Args<args::CmdPushDescriptorSetWithTemplate2KHR>(wrapper);
 }
 
 GFXRECON_END_NAMESPACE(decode)

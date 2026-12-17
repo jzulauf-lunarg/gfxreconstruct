@@ -56,8 +56,6 @@ target_sources(gfxrecon_decode
                     $<$<BOOL:${OPENXR_SUPPORT_ENABLED}>:${CMAKE_CURRENT_LIST_DIR}/custom_openxr_struct_handle_mappers.cpp>
                     $<$<BOOL:${OPENXR_SUPPORT_ENABLED}>:${CMAKE_CURRENT_LIST_DIR}/custom_openxr_struct_to_json.h>
                     $<$<BOOL:${OPENXR_SUPPORT_ENABLED}>:${CMAKE_CURRENT_LIST_DIR}/custom_openxr_struct_to_json.cpp>
-                    ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_command_decoders.h
-                    ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_command_decoders.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_decoders.h
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_decoders.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_decoders_forward.h
@@ -219,6 +217,8 @@ target_sources(gfxrecon_decode
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decode_command_impl.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decode_struct.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decode_struct_impl.h
+                    ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder.h
+                    ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder_base.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder_base.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_default_allocator.h
@@ -343,8 +343,6 @@ target_sources(gfxrecon_decode
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_consumer.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_consumer_stage.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_decoder_args.h
-                    ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_decoder.h
-                    ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_decoder.cpp
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_enum_to_json.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_enum_to_json.cpp
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_json_consumer.h

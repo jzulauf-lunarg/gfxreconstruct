@@ -5757,7 +5757,7 @@ struct vkCmdSetBlendConstants : ApiElementCommand<"vkCmdSetBlendConstants", ::PF
     struct Arguments
     {
         ::VkCommandBuffer commandBuffer;
-        const float* blendConstants;
+        float blendConstants[4];
     };
 };
 struct vkCmdSetDepthBounds : ApiElementCommand<"vkCmdSetDepthBounds", ::PFN_vkCmdSetDepthBounds>
@@ -7810,7 +7810,7 @@ struct vkCmdSetFragmentShadingRateKHR : ApiElementCommand<"vkCmdSetFragmentShadi
     {
         ::VkCommandBuffer commandBuffer;
         const ::VkExtent2D* pFragmentSize;
-        const ::VkFragmentShadingRateCombinerOpKHR* combinerOps;
+        ::VkFragmentShadingRateCombinerOpKHR combinerOps[2];
     };
 };
 struct vkCmdSetRenderingAttachmentLocationsKHR : ApiElementCommand<"vkCmdSetRenderingAttachmentLocationsKHR", ::PFN_vkCmdSetRenderingAttachmentLocationsKHR>
@@ -10271,7 +10271,7 @@ struct vkCmdSetFragmentShadingRateEnumNV : ApiElementCommand<"vkCmdSetFragmentSh
     {
         ::VkCommandBuffer commandBuffer;
         ::VkFragmentShadingRateNV shadingRate;
-        const ::VkFragmentShadingRateCombinerOpKHR* combinerOps;
+        ::VkFragmentShadingRateCombinerOpKHR combinerOps[2];
     };
 };
 struct vkGetDeviceFaultInfoEXT : ApiElementCommand<"vkGetDeviceFaultInfoEXT", ::PFN_vkGetDeviceFaultInfoEXT>

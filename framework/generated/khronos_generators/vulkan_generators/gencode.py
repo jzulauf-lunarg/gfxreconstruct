@@ -48,8 +48,6 @@ from registry.reg import Registry, etree
 from generator import write
 
 # API Call Decoders
-from vulkan_decoder_body_generator import VulkanDecoderBodyGenerator, VulkanDecoderBodyGeneratorOptions
-from vulkan_decoder_header_generator import VulkanDecoderHeaderGenerator, VulkanDecoderHeaderGeneratorOptions
 from vulkan_decoder_args_header_generator import VulkanDecoderArgsHeaderGenerator, VulkanDecoderArgsHeaderGeneratorOptions
 
 # Struct Decoders
@@ -260,35 +258,8 @@ def make_gen_opts(args):
         extra_headers = getExtraVulkanHeaders(args.headers_dir)
 
     #
-    # API call decoder generators
-    gen_opts['generated_vulkan_decoder.h'] = [
-        VulkanDecoderHeaderGenerator,
-        VulkanDecoderHeaderGeneratorOptions(
-            filename='generated_vulkan_decoder.h',
-            directory=directory,
-            blacklists=blacklists,
-            platform_types=platform_types,
-            prefix_text=prefix_strings + vk_prefix_strings,
-            protect_file=True,
-            protect_feature=False,
-            extra_headers=extra_headers
-        )
-    ]
-
-    gen_opts['generated_vulkan_decoder.cpp'] = [
-        VulkanDecoderBodyGenerator,
-        VulkanDecoderBodyGeneratorOptions(
-            filename='generated_vulkan_decoder.cpp',
-            directory=directory,
-            blacklists=blacklists,
-            platform_types=platform_types,
-            prefix_text=prefix_strings + vk_prefix_strings,
-            protect_file=False,
-            protect_feature=False,
-            extra_headers=extra_headers
-        )
-    ]
-
+    # API call decoder generators. decode/vulkan_decoder.h and .cpp are hand-written: the one function of
+    # VulkanDecoder, DecodeFunctionCall, is the same for every command.
     gen_opts['generated_vulkan_decoder_args.h'] = [
         VulkanDecoderArgsHeaderGenerator,
         VulkanDecoderArgsHeaderGeneratorOptions(

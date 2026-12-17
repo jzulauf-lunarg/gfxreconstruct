@@ -1,7 +1,5 @@
 /*
-** Copyright (c) 2018-2023 Valve Corporation
-** Copyright (c) 2018-2026 LunarG, Inc.
-** Copyright (c) 2023 Advanced Micro Devices, Inc.
+** Copyright (c) 2026 LunarG, Inc.
 **
 ** Permission is hereby granted, free of charge, to any person obtaining a
 ** copy of this software and associated documentation files (the "Software"),
@@ -22,37 +20,25 @@
 ** DEALINGS IN THE SOFTWARE.
 */
 
-/*
-** This file is generated from the Khronos Vulkan XML API Registry.
-**
-*/
+// Instantiates VulkanDecoderBase::DecodeCommand for every command: the one translation unit that includes
+// decode/vulkan_decode_command_impl.h and, through it, the whole schema.
+
+#include "decode/vulkan_decoder.h"
 
 #include "decode/vulkan_decode_command_impl.h"
 #include "generated/generated_vulkan_call_id.h"
-#include "generated/generated_vulkan_decoder.h"
 #include "util/defines.h"
 
-#include "vulkan/vulkan.h"
-#include "vk_video/vulkan_video_codec_h264std.h"
-#include "vk_video/vulkan_video_codec_h264std_decode.h"
-#include "vk_video/vulkan_video_codec_h264std_encode.h"
-#include "vk_video/vulkan_video_codec_h265std.h"
-#include "vk_video/vulkan_video_codec_h265std_decode.h"
-#include "vk_video/vulkan_video_codec_h265std_encode.h"
-#include "vk_video/vulkan_video_codecs_common.h"
-
 #include <cstddef>
+#include <cstdint>
 
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
 
-// Decodes one function call. binding::vulkan::VisitCommand finds the command API element of call_id, and
-// DecodeCommand decodes the command and delivers it to the Consumers. A call id with no command API element
-// reaches VulkanDecoderBase::DecodeFunctionCall.
-void VulkanDecoder::DecodeFunctionCall(format::ApiCallId             call_id,
-                                       const ApiCallInfo&            call_info,
-                                       const uint8_t*                parameter_buffer,
-                                       size_t                        buffer_size)
+void VulkanDecoder::DecodeFunctionCall(format::ApiCallId  call_id,
+                                       const ApiCallInfo& call_info,
+                                       const uint8_t*     parameter_buffer,
+                                       size_t             buffer_size)
 {
     binding::vulkan::VisitCommand(
         call_id,

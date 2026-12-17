@@ -54,8 +54,6 @@ generate_targets = [
     'generated_vulkan_recapture_func_table.h',
     'generated_vulkan_struct_decoders.h',
     'generated_vulkan_struct_decoders_forward.h',
-    'generated_vulkan_decoder.h',
-    'generated_vulkan_decoder.cpp',
     'generated_vulkan_decoder_args.h',
     'generated_vulkan_consumer.h',
     'generated_vulkan_consumer_stage.h',
