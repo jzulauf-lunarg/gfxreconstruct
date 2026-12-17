@@ -77,6 +77,7 @@ const char kLayerProperty[] = "debug.vulkan.layers";
 const char kDebugMessageSeverityArgument[]     = "--debug-messenger-level";
 const char kOverrideGpuGroupArgument[]         = "--gpu-group";
 const char kCaptureOption[]                    = "--capture";
+const char kNullConsumerOption[]               = "--null-consumer";
 const char kSkipFailedAllocationShortOption[]  = "--sfa";
 const char kSkipFailedAllocationLongOption[]   = "--skip-failed-allocations";
 const char kOmitPipelineCacheDataShortOption[] = "--opcd";
@@ -727,6 +728,11 @@ std::vector<util::FeatureOptionDesc> ReplayVulkanFeature::GetOptionDescs() const
                  "AHardwareBuffer is NULL at replay time (for example when it could not be recreated)." },
                false,
                AliasNames(kOmitNullHardwareBuffersShortOption, kOmitNullHardwareBuffersLongOption) },
+             { "",
+               { "Decode the capture into a consumer that does nothing. No Vulkan call is",
+                 "replayed, and no window is made. Measures file read and decode only." },
+               false,
+               kNullConsumerOption },
              // This entry has no description, so it stays out of the usage text.
              { "", {}, false, kSerializeComputeAndTransfer } };
 }
@@ -750,6 +756,7 @@ void ReplayVulkanFeature::QueryOptions(util::ArgumentParser& arg_parser, const s
     replay_options_      = GetVulkanReplayOptions(arg_parser, capture_filename, &tracked_object_info_table_);
     is_enabled_          = true;
     needs_pre_processor_ = is_enabled_ && replay_options_.enable_dump_resources;
+    null_consumer_       = arg_parser.IsOptionSet(kNullConsumerOption);
 }
 
 void ReplayVulkanFeature::QueryFpsInfoOptions(
@@ -772,6 +779,12 @@ void ReplayVulkanFeature::CreateConsumer(decode::FileProcessor*                 
     if (is_enabled_)
     {
         InitConsumer(file_processor, application);
+
+        if (null_consumer_)
+        {
+            // The decoder from InitConsumer() feeds a consumer with no overrides. No replay consumer is made.
+            return;
+        }
 
         if (frame_loop_info)
         {
@@ -801,6 +814,13 @@ void ReplayVulkanFeature::RegisterDecodeComponents(graphics::FpsInfo* fps_info)
 {
     if (is_enabled_)
     {
+        if (null_consumer_)
+        {
+            decoder_->AddConsumer(&null_vulkan_consumer_);
+            file_processor_->AddDecoder(decoder_.get());
+            return;
+        }
+
         if (replay_options_.isolate_render_passes)
         {
             auto  decoder  = std::make_unique<decode::VulkanStateRecordingDecoder>();
