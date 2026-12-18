@@ -35,15 +35,37 @@
 // only where it is declared; without it, a call on a wrapper with a hand-written decoder picks the template, which has
 // no instantiation for it, and fails to link.
 #include "decode/custom_vulkan_struct_decoders_forward.h"
+#include "decode/decode_allocator.h"
 #include "generated/generated_vulkan_struct_decoders_forward.h"
 #include "binding/decoded_type_of.h"
 #include "util/defines.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
+
+// Returns the StructPointerDecoder the Field's member holds, for the walk to decode into. A structure's wrapper holds
+// the member as a pointer: the member is set to a fresh allocation. A command's wrapper holds it by value, in its
+// args:: base: the member itself is returned, and nothing is allocated.
+template <typename Storage, typename Field>
+auto* StructDecoderOf(Storage& storage, Field)
+{
+    auto& member = Field::GetRef(storage);
+    using Member = std::remove_reference_t<decltype(member)>;
+
+    if constexpr (std::is_pointer_v<Member>)
+    {
+        member = DecodeAllocator::Allocate<std::remove_pointer_t<Member>>();
+        return member;
+    }
+    else
+    {
+        return &member;
+    }
+}
 
 template <binding::DecodedWrapper Wrapper>
 size_t DecodeStruct(const uint8_t* parameter_buffer, size_t buffer_size, Wrapper* wrapper);

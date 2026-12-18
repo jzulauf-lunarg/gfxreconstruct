@@ -20,22 +20,19 @@
 ** DEALINGS IN THE SOFTWARE.
 */
 
-// DecodedCommandBase: the base of a command's Decoded_ wrapper. Command is the command API element. The base holds
-// decoded_value, which points at the command's Arguments, and call_info. The wrapper adds the members the decode
-// walk writes to the wrapper: decoded_result for a command that returns a value, and one member for each parameter
-// that is not a schema::SimpleValueField, under its Field's name, with the type the command's args:: structure
-// declares for it, or a pointer to it for a StructPointerDecoder, which every wrapper holds as a pointer the walk
-// allocates. A SimpleValueField is held in Arguments alone; the wrapper has no member for it.
+// DecodedCommandBase: the base of a command's Decoded_ wrapper. Args is the command's decode::args structure, and
+// the wrapper derives from it, so each parameter the args structure declares is a member of the wrapper under its
+// Field's name. args_type is that base, and CopyDecodedValueToArgs returns the wrapper as it, which is what Emit hands
+// a Consumer's Process(const ApiCallInfo&, args::X&), with no copy. The base adds decoded_value, which points at the
+// command API element's Arguments, and call_info.
 //
-// The wrapper is not an args:: structure and does not derive from one. DecodedCommandToArgs, in
-// decode/vulkan_decode_action.h, builds the args:: structure of a wrapper.
+// A simple parameter, a scalar, enum or bitmask, is held twice: in Arguments, which the decode walk writes, and in
+// the args member, which CopyDecodedValueToArgs writes from Arguments. Until that copy the args member is stale.
+// NOTE: code that writes a simple parameter in one store MUST write it in the other.
 //
 // Typical pattern:
 //
-//     struct Decoded_vkCmdDraw : DecodedCommandBase<schema::vulkan::api_elements::vkCmdDraw>
-//     {
-//         format::HandleId commandBuffer;
-//     };
+//     struct Decoded_vkCmdDraw : DecodedCommandBase<args::CmdDraw> {};
 
 #ifndef GFXRECON_DECODE_DECODED_COMMAND_BASE_H
 #define GFXRECON_DECODE_DECODED_COMMAND_BASE_H
@@ -46,11 +43,12 @@
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
 
-template <typename Command>
-struct DecodedCommandBase
+template <typename Args>
+struct DecodedCommandBase : Args
 {
-    using api_element = Command;
-    using struct_type = typename Command::Arguments;
+    using args_type   = Args;
+    using api_element = typename Args::api_element;
+    using struct_type = typename api_element::Arguments;
 
     struct_type* decoded_value{ nullptr };
     ApiCallInfo  call_info{};

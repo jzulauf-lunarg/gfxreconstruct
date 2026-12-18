@@ -21,14 +21,15 @@
 */
 
 // Defines the command decode of VulkanDecoderBase: DecodeCommand, the Decode that walks a command's Parameters,
-// and Emit. It includes the whole schema, so only decode/vulkan_decoder.cpp, which instantiates DecodeCommand for
-// every command, includes it.
+// CopyDecodedValueToArgs, and Emit. It includes the whole schema, so only decode/vulkan_decoder.cpp, which
+// instantiates DecodeCommand for every command, includes it.
 //
 // Typical pattern, for the command API element Command and its Decoded_ wrapper:
 //
 //     Wrapper wrapper{};                      // DecodeCommand creates the wrapper and its Arguments.
 //     Decode(buffer, buffer_size, &wrapper);  // Reads the parameters and the returned value: the walk, or an overload.
-//     Emit(wrapper);                          // Calls Process(call_info, wrapper) on every Consumer.
+//     Emit(wrapper);                          // Copies the simple parameters from Arguments into the args:: base, and
+//                                             // calls Process(call_info, args) on every Consumer with that base.
 //     Epilog(wrapper);                        // Does nothing, or an overload's step after the Consumers.
 //
 // A command customizes its decode with a Decode overload for its wrapper, and a step after the Consumers with an
@@ -59,7 +60,8 @@ GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
 
 // Decodes the parameters of one command into its wrapper, in Schema order, then the value the command returned into
-// decoded_result, and returns the bytes read. A command whose Return is Void has no returned value in the capture.
+// the args:: base's result, and returns the bytes read. A command whose Return is Void has no returned value in the
+// capture.
 // NOTE: wrapper->decoded_value MUST point at the wrapper's struct_type.
 template <binding::DecodedWrapper Wrapper>
 requires schema::HasCommandSchema<typename Wrapper::api_element>
@@ -79,10 +81,57 @@ requires schema::HasCommandSchema<typename Wrapper::api_element>
     if constexpr (!schema::VoidApiElement<Return>)
     {
         bytes_read += ValueDecoder::DecodeAs<binding::WireTypeOf_t<Return>>(
-            (buffer + bytes_read), (buffer_size - bytes_read), &wrapper->decoded_result);
+            (buffer + bytes_read), (buffer_size - bytes_read), &wrapper->result);
     }
 
     return bytes_read;
+}
+
+// CopySimpleParametersAction: the schema::WalkParameters Action of CopyDecodedValueToArgs. Its first Apply accepts a
+// SimpleValueField and copies it from the walked storage into the destination. The second Apply accepts every other
+// Field and copies nothing: a handle, a generic handle, a pointer or an array is held once, in the args member.
+template <typename Destination>
+class CopySimpleParametersAction
+{
+  public:
+    explicit CopySimpleParametersAction(Destination& destination) : destination_(destination) {}
+
+    template <typename Storage, typename Field>
+    requires schema::SimpleValueField<Field>
+    void Apply(const Storage& storage, Field field) { schema::Set(destination_, field, schema::Get(storage, field)); }
+
+    template <typename Storage, typename Field>
+    void Apply(const Storage&, Field)
+    {}
+
+  private:
+    Destination& destination_;
+};
+
+// Copies each simple parameter of the command from *wrapper.decoded_value into the wrapper's args:: base, which the
+// decode walk leaves stale, and returns the wrapper as that base: the one conversion of a wrapper to its args::
+// structure, so a Consumer never sees the base before the copy. Emit calls it before the Consumers run, so a
+// transform node that emits a wrapper publishes the simple parameters it changed in Arguments the same way.
+// NOTE: wrapper.decoded_value MUST point at the wrapper's struct_type.
+template <binding::DecodedWrapper Wrapper>
+requires schema::HasCommandSchema<typename Wrapper::api_element>
+typename Wrapper::args_type& CopyDecodedValueToArgs(Wrapper& wrapper)
+{
+    GFXRECON_ASSERT(wrapper.decoded_value != nullptr);
+
+    CopySimpleParametersAction action(wrapper);
+
+    schema::WalkParameters<typename Wrapper::api_element>(action, *wrapper.decoded_value);
+
+    return wrapper;
+}
+
+// A command with no Schema has a Decode overload that writes both stores, so there is nothing to copy.
+template <binding::DecodedWrapper Wrapper>
+requires(!schema::HasCommandSchema<typename Wrapper::api_element>)
+typename Wrapper::args_type& CopyDecodedValueToArgs(Wrapper& wrapper)
+{
+    return wrapper;
 }
 
 template <typename Command>
@@ -110,9 +159,11 @@ size_t VulkanDecoderBase::DecodeCommand(Command,
 template <typename Wrapper>
 void VulkanDecoderBase::Emit(Wrapper& wrapper)
 {
+    auto& args = CopyDecodedValueToArgs(wrapper);
+
     for (auto consumer : consumers_)
     {
-        consumer->Process(wrapper.call_info, wrapper);
+        consumer->Process(wrapper.call_info, args);
     }
 }
 

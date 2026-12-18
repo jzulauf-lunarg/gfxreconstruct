@@ -21,12 +21,9 @@
 */
 
 // DecodeStructAction: the schema::WalkFields Action that decodes a Decoded_ wrapper. Callers: DecodeStruct,
-// DecodeUnion, and Decode for a command's Parameters. A structure's wrapper and a command's wrapper hold their
-// decoders the same way: a StructPointerDecoder member is a pointer, which the walk allocates; every other decoder
-// member is by value.
-//
-// DecodedCommandToArgsAction and DecodedCommandToArgs, at the end of this header, build a command's args:: structure
-// from its Decoded_ wrapper.
+// DecodeUnion, and Decode for a command's Parameters. A structure's wrapper holds a StructPointerDecoder member as a
+// pointer, which the walk allocates; a command's wrapper holds it by value, in its args:: base. StructDecoderOf, in
+// decode/vulkan_decode_struct_impl.h, hands the walk the decoder either way. Every other decoder member is by value.
 //
 // One Apply per shape of type description: value, pointer, array, fixed array. Each Apply branches once on the
 // category of the Field's API element. A scalar, enum, bitmask or identifier decodes as binding::WireTypeOf of its API
@@ -46,7 +43,6 @@
 #include "decode/pointer_decoder.h"
 #include "decode/value_decoder.h"
 #include "decode/vulkan_pnext_node.h"
-#include "binding/args_type_of.h"
 #include "binding/decoded_type_of.h"
 #include "binding/vulkan_wire_type.h"
 #include "schema/field.h"
@@ -57,7 +53,6 @@
 // The Decoded_ wrappers the Apply set reads members of.
 #include "generated/generated_vulkan_struct_decoders.h"
 
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
@@ -163,13 +158,8 @@ class DecodeStructAction
         }
         else if constexpr (schema::StructOrUnionApiElement<Element>)
         {
-            // Allocates the wrapper's StructPointerDecoder, which decodes the structure with DecodeStruct. The wrapper
-            // declares every StructPointerDecoder member as a pointer and every other decoder member by value; a
-            // wrapper that broke that rule would fail to compile here.
-            using StructDecoder     = std::remove_pointer_t<schema::StoredTypeOf_t<Storage, Field>>;
-            StructDecoder*& decoder = Field::GetRef(storage);
-
-            decoder = DecodeAllocator::Allocate<StructDecoder>();
+            // The StructPointerDecoder of the Field, which decodes the structure with DecodeStruct.
+            auto* decoder = StructDecoderOf(storage, Field{});
 
             bytes_read_ += decoder->Decode(Cursor(), Remaining());
 
@@ -233,13 +223,8 @@ class DecodeStructAction
 
         if constexpr (schema::StructOrUnionApiElement<Element>)
         {
-            // Allocates the wrapper's StructPointerDecoder, which decodes each element with DecodeStruct. The wrapper
-            // declares every StructPointerDecoder member as a pointer and every other decoder member by value; a
-            // wrapper that broke that rule would fail to compile here.
-            using StructDecoder     = std::remove_pointer_t<schema::StoredTypeOf_t<Storage, Field>>;
-            StructDecoder*& decoder = Field::GetRef(storage);
-
-            decoder = DecodeAllocator::Allocate<StructDecoder>();
+            // The StructPointerDecoder of the Field, which decodes each element with DecodeStruct.
+            auto* decoder = StructDecoderOf(storage, Field{});
 
             bytes_read_ += decoder->Decode(Cursor(), Remaining());
 
@@ -313,12 +298,10 @@ class DecodeStructAction
 
         if constexpr (schema::StructOrUnionApiElement<Element>)
         {
-            // Allocates the StructPointerDecoder as for any run of structures.
+            // The StructPointerDecoder of the Field, as for any run of structures.
             static_assert(std::rank_v<ArrayType> == 1, "A fixed-extent array of structures is one dimensional");
-            using StructDecoder     = std::remove_pointer_t<schema::StoredTypeOf_t<Storage, Field>>;
-            StructDecoder*& decoder = Field::GetRef(storage);
+            auto* decoder = StructDecoderOf(storage, Field{});
 
-            decoder = DecodeAllocator::Allocate<StructDecoder>();
             decoder->SetExternalMemory(array_ref, std::extent_v<ArrayType, 0>);
             SetExpectedLength<Field>(storage, *decoder);
 
@@ -390,75 +373,6 @@ class DecodeStructAction
     size_t         buffer_size_{ 0 };
     size_t         bytes_read_{ 0 };
 };
-
-// DecodedCommandToArgsAction: the schema::WalkParameters Action of DecodedCommandToArgs. Args is the command's args::
-// structure, the destination. Each Apply assigns one args:: member from the one store that holds the parameter:
-// - a SimpleValueField from the wrapper's decoded value, since the wrapper has no member for it;
-// - a member the wrapper holds as a pointer to what the args:: member holds by value, a StructPointerDecoder, through
-//   the pointer, which the walk allocated;
-// - every other member, a handle's capture id, a generic handle's, a decoder, or a recorded address, by assignment of
-//   the wrapper's member, which has the args:: member's type.
-// A decoder's copy points at the same decoded data. A wrapper member that is a pointer to anything else reaches the
-// last Apply, where the assignment fails to compile.
-template <typename Args>
-class DecodedCommandToArgsAction
-{
-  public:
-    explicit DecodedCommandToArgsAction(Args& args) : args_(args) {}
-
-    template <binding::DecodedWrapper Wrapper, typename Field>
-    requires schema::SimpleValueField<Field>
-    void Apply(const Wrapper& wrapper, Field)
-    {
-        Field::GetRef(args_) = Field::GetRef(*wrapper.decoded_value);
-    }
-
-    // NOTE: the pointer MUST be set: the walk allocates it, and the Decode overload of a command with no Schema does.
-    template <binding::DecodedWrapper Wrapper, typename Field>
-    requires std::same_as<schema::StoredTypeOf_t<Wrapper, Field>, schema::StoredTypeOf_t<Args, Field>*>
-    void Apply(const Wrapper& wrapper, Field)
-    {
-        GFXRECON_ASSERT(Field::GetRef(wrapper) != nullptr);
-
-        Field::GetRef(args_) = *Field::GetRef(wrapper);
-    }
-
-    template <binding::DecodedWrapper Wrapper, typename Field>
-    void Apply(const Wrapper& wrapper, Field)
-    {
-        Field::GetRef(args_) = Field::GetRef(wrapper);
-    }
-
-  private:
-    Args& args_;
-};
-
-// Builds the args:: structure of a decoded command, binding::ArgsTypeOf_t of its command API element: each parameter
-// through DecodedCommandToArgsAction, then result from decoded_result. The structure points at the decoded data the
-// wrapper's decoders point at, and is valid while that data is. A command with no Schema has an overload in
-// decode/vulkan_decoder_base.h.
-// NOTE: wrapper.decoded_value MUST point at the wrapper's struct_type: the simple parameters are read from it.
-template <binding::DecodedWrapper Wrapper>
-requires schema::HasCommandSchema<typename Wrapper::api_element>
-auto DecodedCommandToArgs(const Wrapper& wrapper) -> binding::ArgsTypeOf_t<typename Wrapper::api_element>
-{
-    using Command = typename Wrapper::api_element;
-    using Return  = typename schema::Schema<Command>::Return;
-
-    GFXRECON_ASSERT(wrapper.decoded_value != nullptr);
-
-    binding::ArgsTypeOf_t<Command> args{};
-    DecodedCommandToArgsAction     action(args);
-
-    schema::WalkParameters<Command>(action, wrapper);
-
-    if constexpr (!schema::VoidApiElement<Return>)
-    {
-        args.result = wrapper.decoded_result;
-    }
-
-    return args;
-}
 
 GFXRECON_END_NAMESPACE(decode)
 GFXRECON_END_NAMESPACE(gfxrecon)

@@ -73,10 +73,6 @@ class VulkanConsumerHeaderGeneratorOptions(VulkanBaseGeneratorOptions):
             'decode/vulkan_decoder_args.h',
         ))
 
-        if generate_process_overloads:
-            # The Process template over a Decoded_ wrapper is constrained on binding::DecodedWrapper.
-            self.begin_end_file_data.specific_headers.append('binding/decoded_type_of.h')
-
         self.begin_end_file_data.namespaces.extend(('gfxrecon', 'decode'))
 
 
@@ -120,24 +116,6 @@ class VulkanConsumerHeaderGenerator(VulkanBaseGenerator, KhronosConsumerHeaderGe
             cmddef += self.indent('\n}', self.INDENT_SIZE)
 
             write(cmddef, file=self.outFile)
-
-        write(
-            self.indent(
-                '\n// Delivers a decoded command as its args:: structure: builds the structure with DecodedCommandToArgs,\n'
-                '// which argument-dependent lookup finds in decode where this is instantiated, and calls the Process\n'
-                '// overload that takes the structure. The decoder calls this with each command\'s Decoded_ wrapper.\n'
-                '// NOTE: a derived class that declares a Process of its own hides this one on its static type; a call\n'
-                '// through VulkanConsumer* reaches it.\n'
-                'template <binding::DecodedWrapper Wrapper>\n'
-                'void Process(const ApiCallInfo& call_info, const Wrapper& wrapper)\n'
-                '{\n'
-                '    auto args = DecodedCommandToArgs(wrapper);\n'
-                '    Process(call_info, args);\n'
-                '}',
-                self.INDENT_SIZE
-            ),
-            file=self.outFile
-        )
 
     def make_process_overload_func_decl(self, cmd_name):
         """return the process overload function declaration for the given command name."""

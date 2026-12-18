@@ -34,7 +34,6 @@
 #include "util/defines.h"
 #include "generated/generated_vulkan_decoder_args.h"
 #include "decode/vulkan_decoder_args.h"
-#include "binding/decoded_type_of.h"
 
 #include "vulkan/vulkan.h"
 #include "vk_video/vulkan_video_codec_h264std.h"
@@ -7704,18 +7703,6 @@ class VulkanConsumer : public VulkanConsumerBase
         const ApiCallInfo&                          call_info,
         args::CmdDrawMeshTasksIndirectCountEXT&     args) {
         Process_vkCmdDrawMeshTasksIndirectCountEXT(call_info, args);
-    }
-
-    // Delivers a decoded command as its args:: structure: builds the structure with DecodedCommandToArgs,
-    // which argument-dependent lookup finds in decode where this is instantiated, and calls the Process
-    // overload that takes the structure. The decoder calls this with each command's Decoded_ wrapper.
-    // NOTE: a derived class that declares a Process of its own hides this one on its static type; a call
-    // through VulkanConsumer* reaches it.
-    template <binding::DecodedWrapper Wrapper>
-    void Process(const ApiCallInfo& call_info, const Wrapper& wrapper)
-    {
-        auto args = DecodedCommandToArgs(wrapper);
-        Process(call_info, args);
     }
 };
 

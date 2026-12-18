@@ -242,8 +242,8 @@ class VulkanDecoderBase : public ApiDecoder
     size_t DecodeCommand(Command, const ApiCallInfo& call_info, const uint8_t* parameter_buffer, size_t buffer_size);
 
   private:
-    // Calls Process(wrapper.call_info, wrapper) on every Consumer: VulkanConsumer's Process template builds the
-    // command's args:: structure from the wrapper and calls the overload that takes it. Defined in
+    // Copies the simple parameters into the wrapper's args:: base with CopyDecodedValueToArgs, then calls
+    // Process(wrapper.call_info, args) on every Consumer with that base. Defined in
     // decode/vulkan_decode_command_impl.h.
     template <typename Wrapper>
     void Emit(Wrapper& wrapper);
@@ -276,7 +276,7 @@ class VulkanDecoderBase : public ApiDecoder
 
 // Decodes the parameters of one command into its wrapper and returns the bytes read. DecodeCommand calls the
 // overload for the wrapper, and calls the field walk for a wrapper with none. These commands have no
-// Schema, so each overload writes a simple parameter into decoded_value itself.
+// Schema, so each overload writes a simple parameter into both stores, decoded_value and the args:: base, itself.
 // NOTE: wrapper->decoded_value MUST point at the wrapper's struct_type.
 
 // Reads the three handles, then pData with DescriptorUpdateTemplateDecoder.
@@ -291,21 +291,6 @@ size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkCmdPushDescri
 // that pPushDescriptorSetWithTemplateInfo decodes: the capture holds that data after the parameters.
 size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkCmdPushDescriptorSetWithTemplate2* wrapper);
 size_t Decode(const uint8_t* buffer, size_t buffer_size, Decoded_vkCmdPushDescriptorSetWithTemplate2KHR* wrapper);
-
-// Builds the args:: structure of one command from its wrapper, as the DecodedCommandToArgs template in
-// decode/vulkan_decode_action.h does for a command with a Schema: each wrapper member is assigned to the args::
-// member of its name, a StructPointerDecoder through its pointer, and a simple parameter is read from decoded_value.
-// NOTE: wrapper.decoded_value MUST point at the wrapper's struct_type.
-args::UpdateDescriptorSetWithTemplate DecodedCommandToArgs(const Decoded_vkUpdateDescriptorSetWithTemplate& wrapper);
-args::UpdateDescriptorSetWithTemplateKHR
-DecodedCommandToArgs(const Decoded_vkUpdateDescriptorSetWithTemplateKHR& wrapper);
-args::CmdPushDescriptorSetWithTemplate DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplate& wrapper);
-args::CmdPushDescriptorSetWithTemplateKHR
-DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplateKHR& wrapper);
-args::CmdPushDescriptorSetWithTemplate2
-DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplate2& wrapper);
-args::CmdPushDescriptorSetWithTemplate2KHR
-DecodedCommandToArgs(const Decoded_vkCmdPushDescriptorSetWithTemplate2KHR& wrapper);
 
 // Decodes a VkBaseOutStructure* parameter (vkGetPhysicalDeviceQueueFamilyDataGraphEngineOperationPropertiesARM
 // pProperties): the structure it points at is selected by its sType, which DecodeBaseHeader reads and

@@ -133,61 +133,22 @@ GFXRECON_END_NAMESPACE(args)
 // The Decoded_ wrappers of the six commands the field walk does not read, those
 // framework/generated/khronos_generators/vulkan_generators/blacklists.json lists as
 // "functions-all-except-api-element": each takes descriptor update template data, which
-// DescriptorUpdateTemplateDecoder reads. Each is declared as a generated one is: DecodedCommandBase over the command
-// API element, then one member for each parameter that is not a simple value, with the type the args:: structure
-// above declares for it, or a pointer to it for a StructPointerDecoder, which the Decode overload allocates as the
-// walk does for a structure's wrapper. The simple parameter set is held in Arguments alone. generated/
-// generated_vulkan_command_decoders.h holds the wrapper of every other command.
+// DescriptorUpdateTemplateDecoder reads. Each is declared as a generated one is: DecodedCommandBase over the args::
+// structure above, which holds every parameter and the returned value. generated/generated_vulkan_command_decoders.h
+// holds the wrapper of every other command.
 
-struct Decoded_vkUpdateDescriptorSetWithTemplate
-    : DecodedCommandBase<schema::vulkan::api_elements::vkUpdateDescriptorSetWithTemplate>
-{
-    format::HandleId                device;
-    format::HandleId                descriptorSet;
-    format::HandleId                descriptorUpdateTemplate;
-    DescriptorUpdateTemplateDecoder pData;
-};
-
-struct Decoded_vkUpdateDescriptorSetWithTemplateKHR
-    : DecodedCommandBase<schema::vulkan::api_elements::vkUpdateDescriptorSetWithTemplateKHR>
-{
-    format::HandleId                device;
-    format::HandleId                descriptorSet;
-    format::HandleId                descriptorUpdateTemplate;
-    DescriptorUpdateTemplateDecoder pData;
-};
-
-struct Decoded_vkCmdPushDescriptorSetWithTemplate
-    : DecodedCommandBase<schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplate>
-{
-    format::HandleId                commandBuffer;
-    format::HandleId                descriptorUpdateTemplate;
-    format::HandleId                layout;
-    DescriptorUpdateTemplateDecoder pData;
-};
-
-struct Decoded_vkCmdPushDescriptorSetWithTemplateKHR
-    : DecodedCommandBase<schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplateKHR>
-{
-    format::HandleId                commandBuffer;
-    format::HandleId                descriptorUpdateTemplate;
-    format::HandleId                layout;
-    DescriptorUpdateTemplateDecoder pData;
-};
-
-struct Decoded_vkCmdPushDescriptorSetWithTemplate2
-    : DecodedCommandBase<schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplate2>
-{
-    format::HandleId                                                  commandBuffer;
-    StructPointerDecoder<Decoded_VkPushDescriptorSetWithTemplateInfo>* pPushDescriptorSetWithTemplateInfo{ nullptr };
-};
-
-struct Decoded_vkCmdPushDescriptorSetWithTemplate2KHR
-    : DecodedCommandBase<schema::vulkan::api_elements::vkCmdPushDescriptorSetWithTemplate2KHR>
-{
-    format::HandleId                                                  commandBuffer;
-    StructPointerDecoder<Decoded_VkPushDescriptorSetWithTemplateInfo>* pPushDescriptorSetWithTemplateInfo{ nullptr };
-};
+struct Decoded_vkUpdateDescriptorSetWithTemplate : DecodedCommandBase<args::UpdateDescriptorSetWithTemplate>
+{};
+struct Decoded_vkUpdateDescriptorSetWithTemplateKHR : DecodedCommandBase<args::UpdateDescriptorSetWithTemplateKHR>
+{};
+struct Decoded_vkCmdPushDescriptorSetWithTemplate : DecodedCommandBase<args::CmdPushDescriptorSetWithTemplate>
+{};
+struct Decoded_vkCmdPushDescriptorSetWithTemplateKHR : DecodedCommandBase<args::CmdPushDescriptorSetWithTemplateKHR>
+{};
+struct Decoded_vkCmdPushDescriptorSetWithTemplate2 : DecodedCommandBase<args::CmdPushDescriptorSetWithTemplate2>
+{};
+struct Decoded_vkCmdPushDescriptorSetWithTemplate2KHR : DecodedCommandBase<args::CmdPushDescriptorSetWithTemplate2KHR>
+{};
 
 GFXRECON_END_NAMESPACE(decode)
 GFXRECON_END_NAMESPACE(gfxrecon)

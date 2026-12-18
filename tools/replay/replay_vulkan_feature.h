@@ -27,6 +27,7 @@
 #include "decode/vulkan_tracked_object_info_table.h"
 #include "decode/vulkan_pre_process_consumer.h"
 #include "decode/vulkan_decoder.h"
+#include "generated/generated_vulkan_consumer.h"
 #include "generated/generated_vulkan_replay_consumer.h"
 
 #include "replay_feature.h"
@@ -71,6 +72,11 @@ class ReplayVulkanFeature : public ReplayPreProcessFeature<decode::VulkanReplayC
 
   private:
     decode::VulkanTrackedObjectInfoTable tracked_object_info_table_;
+
+    // --null-consumer: decode into null_vulkan_consumer_, a VulkanConsumer with no overrides, in place of the
+    // replay consumer. Every Process body is empty, so a run measures file read and decode only.
+    bool                   null_consumer_{ false };
+    decode::VulkanConsumer null_vulkan_consumer_;
 };
 
 GFXRECON_END_NAMESPACE(replay)

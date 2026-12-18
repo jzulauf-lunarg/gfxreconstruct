@@ -149,19 +149,12 @@ class VulkanCommandDecodersGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
     """
 
     def add_part_headers(self, begin_end):
-        # The decoder types a wrapper member holds, as generated_vulkan_decoder_args.h includes them.
+        # decode/vulkan_decoder_args.h declares the args structures of vkCreateRayTracingPipelinesKHR and
+        # vkDeferredOperationJoinKHR by hand; generated_vulkan_decoder_args.h declares every other.
         begin_end.specific_headers.extend((
-            'decode/custom_vulkan_struct_decoders.h',
             'decode/decoded_command_base.h',
-            'decode/handle_pointer_decoder.h',
-            'decode/pointer_decoder.h',
-            'decode/string_array_decoder.h',
-            'decode/string_decoder.h',
-            'decode/struct_pointer_decoder.h',
-            'decode/vulkan_pnext_node.h',
-            'format/format.h',
-            'generated/generated_vulkan_schema_types.h',
-            'generated/generated_vulkan_struct_decoders.h',
+            'decode/vulkan_decoder_args.h',
+            'generated/generated_vulkan_decoder_args.h',
             'util/defines.h',
         ))
 
@@ -251,7 +244,7 @@ LIST_FILES = {
     ),
     'generated_vulkan_decoded_type.h': ListFile(
         headers=(
-            'binding/args_type_of.h', 'binding/decoded_type_of.h', 'decode/vulkan_decoder_args.h', 'generated/generated_vulkan_command_decoders.h',
+            'binding/decoded_type_of.h', 'decode/vulkan_decoder_args.h', 'generated/generated_vulkan_command_decoders.h',
             'generated/generated_vulkan_decoder_args.h', 'generated/generated_vulkan_schema_types.h',
             'generated/generated_vulkan_struct_decoders.h', 'util/defines.h'
         ),
@@ -265,10 +258,6 @@ LIST_FILES = {
             ('// binding::DecodedTypeOf for every command with a command API element: its Decoded_ wrapper.',
              'get_decoded_command_api_elements',
              'template <> struct DecodedTypeOf<schema::vulkan::api_elements::{name}> {{ using type = decode::Decoded_{name}; }};'),
-            ('// binding::ArgsTypeOf for every command with a command API element: its args:: structure, which\n'
-             '// generated_vulkan_decoder_args.h or decode/vulkan_decoder_args.h declares.',
-             'get_decoded_command_api_elements',
-             'template <> struct ArgsTypeOf<schema::vulkan::api_elements::{name}> {{ using type = decode::args::{stem}; }};'),
         )
     ),
     'generated_vulkan_capture_wrapper_of.h': ListFile(
@@ -1766,48 +1755,20 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         write('\n'.join(body), file=self.outFile)
 
     def make_command_wrapper(self, command):
-        """Returns the Decoded_ wrapper of one command: DecodedCommandBase over the command API element, then
-        decoded_result for a command that returns a value, then one member for each parameter that is not a
-        schema::SimpleValueField, in parameter order, with the type the args:: structure declares for it, or a
-        pointer to it for a StructPointerDecoder, which every wrapper holds as a pointer. A SimpleValueField is held
-        in Arguments alone."""
-        api_element = self.get_command_api_element_name(command)
-        return_type, _, params = self.all_cmd_params[command]
-        generic_handles = self.get_generic_handles(params)
-
-        lines = [
-            'struct Decoded_{} : DecodedCommandBase<schema::vulkan::api_elements::{}>'.format(api_element, api_element),
-            '{',
-        ]
-
-        if return_type and return_type != 'void':
-            lines.append('    {} decoded_result;'.format(return_type))
-
-        for param in params:
-            if self.is_simple_value_parameter(param, generic_handles):
-                continue
-            member_type = self.make_args_member_type(param)
-            if member_type.startswith('StructPointerDecoder<'):
-                lines.append('    {}* {}{{ nullptr }};'.format(member_type, param.name))
-            else:
-                lines.append('    {} {};'.format(member_type, param.name))
-        lines.append('};')
-        lines.append('')
-
-        return '\n'.join(lines)
+        """Returns the Decoded_ wrapper of one command: DecodedCommandBase over the command's args structure."""
+        return 'struct Decoded_{} : DecodedCommandBase<{}> {{}};'.format(
+            self.get_command_api_element_name(command),
+            VulkanBaseGenerator.make_args_struct_name(command, namespace='args::')
+        )
 
     def write_command_decoders(self):
         """Writes the Decoded_ wrapper of every command with a Schema."""
         body = [
             'GFXRECON_BEGIN_NAMESPACE(decode)',
             '',
-            '// The Decoded_ wrapper of every command with a Schema: the store the command decodes into. DecodedCommandBase',
-            '// holds decoded_value, which points at the command API element\'s Arguments, and call_info. The wrapper adds',
-            '// decoded_result for a command that returns a value, and a member for each parameter that is not a',
-            '// schema::SimpleValueField, with the type the command\'s args:: structure declares for it: a handle\'s',
-            '// format::HandleId, a generic handle\'s uint64_t, a decoder, or a recorded address. A StructPointerDecoder is a',
-            '// pointer, which the walk allocates, as a structure\'s wrapper holds it. A SimpleValueField is held in',
-            '// Arguments alone. DecodedCommandToArgs, in decode/vulkan_decode_action.h, builds the args:: structure.',
+            '// The Decoded_ wrapper of every command with a Schema: the store the command decodes into. It derives from the',
+            '// command\'s args structure, which holds the parameters and the returned value, and DecodedCommandBase adds',
+            '// decoded_value, which points at the command API element\'s Arguments, and call_info.',
             '// The commands are every command but those framework/generated/khronos_generators/vulkan_generators/',
             '// blacklists.json "functions-all" lists, plus those its "functions-all-except-schema" lists.',
             '',
@@ -1911,18 +1872,8 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         write(
             '// Every command with a Schema has a command Schema and no Fields list. Its args:: structure declares a\n'
             '// parameter as the API element\'s own type exactly when the parameter is a SimpleValueField, which\n'
-            '// DecodedCommandToArgs reads from Arguments, or a generic handle, which the decode walk writes as a capture\n'
-            '// id. Its Decoded_ wrapper declares a member for a parameter exactly when the parameter is not a\n'
-            '// SimpleValueField, of the args:: member\'s type, or a pointer to it for a StructPointerDecoder: the decode\n'
-            '// walk writes a SimpleValueField to Arguments alone, and allocates a StructPointerDecoder as it does for a\n'
-            '// structure\'s wrapper. A command that returns a value holds it as decoded_result in the wrapper and as\n'
-            '// result in the args:: structure, of one type.\n'
-            'template <typename T>\n'
-            'struct IsStructPointerDecoder : std::false_type\n'
-            '{};\n'
-            'template <typename T>\n'
-            'struct IsStructPointerDecoder<StructPointerDecoder<T>> : std::true_type\n'
-            '{};\n'
+            '// CopyDecodedValueToArgs copies from Arguments, or a generic handle, which the decode walk writes as a\n'
+            '// capture id. Its Decoded_ wrapper derives from the args:: structure.\n'
             'template <typename Args>\n'
             'struct ArgsDisagreesOnSimple\n'
             '{\n'
@@ -1932,28 +1883,6 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
             '        return schema::StoresElementField<Args, Field> !=\n'
             '               (schema::SimpleValueField<Field> || schema::FieldWithObjectType<Field>);\n'
             '    }\n'
-            '};\n'
-            'template <typename Wrapper, typename Args>\n'
-            'struct WrapperDisagreesWithArgs\n'
-            '{\n'
-            '    template <typename Field>\n'
-            '    constexpr bool operator()(Field) const\n'
-            '    {\n'
-            '        if constexpr (schema::SimpleValueField<Field>)\n'
-            '        {\n'
-            '            return schema::StorageFor<Wrapper, Field>;\n'
-            '        }\n'
-            '        else if constexpr (!schema::StorageFor<Wrapper, Field>)\n'
-            '        {\n'
-            '            return true;\n'
-            '        }\n'
-            '        else\n'
-            '        {\n'
-            '            using Held     = schema::StoredTypeOf_t<Args, Field>;\n'
-            '            using Expected = std::conditional_t<IsStructPointerDecoder<Held>::value, Held*, Held>;\n'
-            '            return !std::is_same_v<schema::StoredTypeOf_t<Wrapper, Field>, Expected>;\n'
-            '        }\n'
-            '    }\n'
             '};',
             file=self.outFile
         )
@@ -1962,7 +1891,6 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
             api_element = 'schema::vulkan::api_elements::{}'.format(self.get_command_api_element_name(command))
             args_struct = VulkanBaseGenerator.make_args_struct_name(command, namespace='args::')
             wrapper = 'Decoded_{}'.format(self.get_command_api_element_name(command))
-            return_type = self.all_cmd_params[command][0]
             write('static_assert(schema::HasCommandSchema<{}>);'.format(api_element), file=self.outFile)
             write('static_assert(!schema::HasSchemaFields<{}>);'.format(api_element), file=self.outFile)
             write(
@@ -1970,17 +1898,7 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
                 .format(api_element, args_struct),
                 file=self.outFile
             )
-            write(
-                'static_assert(util::TypeListCountIf(schema::Schema<{}>::Parameters{{}}, WrapperDisagreesWithArgs<{}, {}>{{}}) == 0);'
-                .format(api_element, wrapper, args_struct),
-                file=self.outFile
-            )
-            if return_type and return_type != 'void':
-                write(
-                    'static_assert(std::is_same_v<decltype({}::decoded_result), decltype({}::result)>);'
-                    .format(wrapper, args_struct),
-                    file=self.outFile
-                )
+            write('static_assert(std::is_base_of_v<{}, {}>);'.format(args_struct, wrapper), file=self.outFile)
 
         self.newline()
         write(
@@ -1997,8 +1915,7 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
         write(
             '// Decoded_X::api_element, from the struct-decoders and command-decoders generators and from the\n'
             '// hand-written command wrappers, against binding::DecodedTypeOf, which\n'
-            '// generated/generated_vulkan_decoded_type.h specializes; and args::X::api_element against\n'
-            '// binding::ArgsTypeOf, which it specializes too. A mis-paired line in either fails here.',
+            '// generated/generated_vulkan_decoded_type.h specializes. A mis-paired line fails here.',
             file=self.outFile
         )
 
@@ -2013,18 +1930,12 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
 
         for command in self.decoded_commands:
             api_element = self.get_command_api_element_name(command)
-            args_struct = VulkanBaseGenerator.make_args_struct_name(command, namespace='args::')
             write(
                 'static_assert(std::is_same_v<binding::DecodedTypeOf_t<typename Decoded_{api_element}::api_element>, '
                 'Decoded_{api_element}>);'.format(api_element=api_element),
                 file=self.outFile
             )
             write('static_assert(binding::DecodedWrapper<Decoded_{}>);'.format(api_element), file=self.outFile)
-            write(
-                'static_assert(std::is_same_v<binding::ArgsTypeOf_t<typename {args}::api_element>, {args}>);'
-                .format(args=args_struct),
-                file=self.outFile
-            )
 
         self.newline()
         write(
