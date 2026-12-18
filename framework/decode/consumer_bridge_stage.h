@@ -21,7 +21,8 @@
 */
 
 // ConsumerBridgeStage: the header to include for the stage that holds the legacy Consumers. It includes
-// generated/generated_vulkan_consumer_bridge_stage.h, which declares the class, and defines EmitToConsumers.
+// generated/generated_vulkan_consumer_bridge_stage.h, which declares the class over ConsumerBridgeControls
+// (decode/consumer_bridge_controls.h, the Consumer list and the controls), and defines EmitToConsumers.
 // NOTE: EmitToConsumers calls CopyDecodedValueToArgs, which decode/vulkan_decode_command_impl.h declares. Only
 // generated/generated_vulkan_consumer_bridge_stage.cpp, which includes that header, instantiates it.
 

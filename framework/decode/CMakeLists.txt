@@ -69,6 +69,8 @@ target_sources(gfxrecon_decode
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_handle_mappers.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_to_json.h
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_to_json.cpp
+                    ${CMAKE_CURRENT_LIST_DIR}/consumer_bridge_controls.h
+                    ${CMAKE_CURRENT_LIST_DIR}/consumer_bridge_controls.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/consumer_bridge_stage.h
                     ${CMAKE_CURRENT_LIST_DIR}/descriptor_update_template_decoder.h
                     ${CMAKE_CURRENT_LIST_DIR}/descriptor_update_template_decoder.cpp
@@ -223,6 +225,8 @@ target_sources(gfxrecon_decode
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder_base.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder_base.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_stage.h
+                    ${CMAKE_CURRENT_LIST_DIR}/vulkan_stage_controls.h
+                    ${CMAKE_CURRENT_LIST_DIR}/vulkan_stage_controls.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_stage_kind.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_default_allocator.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_default_allocator.cpp

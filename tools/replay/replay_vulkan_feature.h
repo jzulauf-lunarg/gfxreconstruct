@@ -87,7 +87,8 @@ class ReplayVulkanFeature : public ReplayPreProcessFeature<decode::VulkanReplayC
     decode::VulkanConsumer null_vulkan_consumer_;
 
     // --use-consumer-bridge-stage: every consumer this feature adds on the decode path goes to bridge_, the decoder's
-    // graph root, instead of the decoder's consumer list. One binary measures both paths with the same consumers.
+    // graph root, instead of the decoder's consumer list. The bridge passes every command and every control to its
+    // consumers, so the two paths give the same function, and one binary measures both with the same consumers.
     bool                        use_consumer_bridge_stage_{ false };
     decode::ConsumerBridgeStage bridge_;
 };

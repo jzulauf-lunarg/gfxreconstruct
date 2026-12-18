@@ -31,10 +31,9 @@
 #define  GFXRECON_GENERATED_VULKAN_STAGE_H
 
 #include "decode/vulkan_decoder_args.h"
-#include "decode/vulkan_stage_kind.h"
+#include "decode/vulkan_stage_controls.h"
 #include "generated/generated_vulkan_command_decoders.h"
 #include "util/defines.h"
-#include "util/logging.h"
 
 #include "vulkan/vulkan.h"
 #include "vk_video/vulkan_video_codec_h264std.h"
@@ -45,8 +44,6 @@
 #include "vk_video/vulkan_video_codec_h265std_encode.h"
 #include "vk_video/vulkan_video_codecs_common.h"
 
-#include <vector>
-
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
 
@@ -54,41 +51,11 @@ GFXRECON_BEGIN_NAMESPACE(decode)
 // command, and by default passes the wrapper on through Emit: to each Const receiver in order, then to the one
 // Proc receiver. A stage overrides the Receive of each command it acts on. A stage with no receivers is a
 // terminal. args:: appears nowhere in a stage: ConsumerBridgeStage converts the wrapper at the leaf.
-// Include decode/vulkan_stage.h, which defines Emit, not this header.
-//
-// A stage's kind is fixed by its class: the derived constructor passes it, and nothing sets it later. A Const
-// stage reads the wrapper and changes nothing, so constness is transitive: a Const stage has no next.
-// NOTE: a Const stage MUST NOT take a next, and a Const receiver MUST be a Const stage. SetNext and
-// AddConstReceiver log fatal and set nothing when the rule is broken; both run at graph setup.
-class VulkanStage
+// VulkanStageControls, the base, holds the kind, the receivers, and the controls the decoder sends outside
+// command decode. Include decode/vulkan_stage.h, which defines Emit, not this header.
+class VulkanStage : public VulkanStageControls
 {
   public:
-    virtual ~VulkanStage() = default;
-
-    StageKind Kind() const { return kind_; }
-
-    // Sets the Proc receiver. Logs fatal and leaves next_ unset when this stage is Const.
-    void SetNext(VulkanStage* next)
-    {
-        if (kind_ == StageKind::kConst)
-        {
-            GFXRECON_LOG_FATAL("SetNext on a Const stage: a Const stage has no next");
-            return;
-        }
-        next_ = next;
-    }
-
-    // Adds a Const receiver. Logs fatal and adds nothing when receiver is null or not a Const stage.
-    void AddConstReceiver(VulkanStage* receiver)
-    {
-        if ((receiver == nullptr) || (receiver->Kind() != StageKind::kConst))
-        {
-            GFXRECON_LOG_FATAL("AddConstReceiver with a receiver that is not a Const stage");
-            return;
-        }
-        const_next_.push_back(receiver);
-    }
-
     // One Receive per command with a command API element, the commands binding::vulkan::VisitCommand visits. The
     // default passes the wrapper on; a stage overrides the Receive of each command it acts on.
     virtual void Receive(Decoded_vkCreateInstance& wrapper) { Emit(wrapper); }
@@ -865,17 +832,12 @@ class VulkanStage
     virtual void Receive(Decoded_vkCmdDrawMeshTasksIndirectCountEXT& wrapper) { Emit(wrapper); }
 
   protected:
-    explicit VulkanStage(StageKind kind) : kind_(kind) {}
+    explicit VulkanStage(StageKind kind) : VulkanStageControls(kind) {}
 
-    // Passes wrapper to each Const receiver in order, then to the Proc receiver when one is set. Overload
-    // resolution selects the Receive of the wrapper's command. Defined in decode/vulkan_stage.h.
+    // Passes wrapper to each receiver through ForEachReceiver. Overload resolution selects the Receive of the
+    // wrapper's command. Defined in decode/vulkan_stage.h.
     template <typename Wrapper>
     void Emit(Wrapper& wrapper);
-
-  private:
-    const StageKind           kind_;
-    VulkanStage*              next_{ nullptr };
-    std::vector<VulkanStage*> const_next_;
 };
 
 GFXRECON_END_NAMESPACE(decode)

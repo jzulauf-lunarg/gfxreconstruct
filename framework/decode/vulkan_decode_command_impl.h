@@ -29,9 +29,10 @@
 //
 //     Wrapper wrapper{};                      // DecodeCommand creates the wrapper and its Arguments.
 //     Decode(buffer, buffer_size, &wrapper);  // Reads the parameters and the returned value: the walk, or an overload.
-//     Emit(wrapper);                          // Delivers the wrapper to the graph root when one is set. Otherwise
-//                                             // copies the simple parameters from Arguments into the args:: base, and
-//                                             // calls Process(call_info, args) on every Consumer with that base.
+//     Emit(wrapper);                          // Sends the wrapper to the graph root when one is set; then, with
+//                                             // Consumers in the list, copies the simple parameters from Arguments
+//                                             // into the args:: base and calls Process(call_info, args) on every
+//                                             // Consumer with that base.
 //     Epilog(wrapper);                        // Does nothing, or an overload's step after the Consumers.
 //
 // A command customizes its decode with a Decode overload for its wrapper, and a step after the Consumers with an
@@ -165,14 +166,16 @@ void VulkanDecoderBase::Emit(Wrapper& wrapper)
     if (graph_root_ != nullptr)
     {
         graph_root_->Receive(wrapper);
-        return;
     }
 
-    auto& args = CopyDecodedValueToArgs(wrapper);
-
-    for (auto consumer : consumers_)
+    if (!consumers_.empty())
     {
-        consumer->Process(wrapper.call_info, args);
+        auto& args = CopyDecodedValueToArgs(wrapper);
+
+        for (auto consumer : consumers_)
+        {
+            consumer->Process(wrapper.call_info, args);
+        }
     }
 }
 

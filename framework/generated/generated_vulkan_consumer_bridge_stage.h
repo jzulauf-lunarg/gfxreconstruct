@@ -30,8 +30,7 @@
 #ifndef  GFXRECON_GENERATED_VULKAN_CONSUMER_BRIDGE_STAGE_H
 #define  GFXRECON_GENERATED_VULKAN_CONSUMER_BRIDGE_STAGE_H
 
-#include "decode/vulkan_stage.h"
-#include "generated/generated_vulkan_consumer.h"
+#include "decode/consumer_bridge_controls.h"
 #include "util/defines.h"
 
 #include "vulkan/vulkan.h"
@@ -43,25 +42,17 @@
 #include "vk_video/vulkan_video_codec_h265std_encode.h"
 #include "vk_video/vulkan_video_codecs_common.h"
 
-#include <vector>
-
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
 
-// ConsumerBridgeStage: the stage that holds the legacy Consumers. A Proc stage: what a Consumer does with a
-// command is unconstrained. Every Receive calls EmitToConsumers, which copies the simple parameters into the
-// wrapper's args:: base and calls Process(call_info, args) on each Consumer, so this stage is the one place in
-// the graph where args:: appears. Include decode/consumer_bridge_stage.h, which defines EmitToConsumers, not
-// this header.
-class ConsumerBridgeStage : public VulkanStage
+// ConsumerBridgeStage: the stage that holds the legacy Consumers. ConsumerBridgeControls, the base, holds the
+// Consumer list and passes every control to it. Every Receive calls EmitToConsumers, which copies the simple
+// parameters into the wrapper's args:: base and calls Process(call_info, args) on each Consumer, so this stage
+// is the one place in the graph where args:: appears. Include decode/consumer_bridge_stage.h, which defines
+// EmitToConsumers, not this header.
+class ConsumerBridgeStage : public ConsumerBridgeControls
 {
   public:
-    ConsumerBridgeStage() : VulkanStage(StageKind::kProc) {}
-
-    void AddConsumer(VulkanConsumer* consumer) { consumers_.push_back(consumer); }
-
-    const std::vector<VulkanConsumer*>& GetConsumers() const { return consumers_; }
-
     // One Receive per command VulkanStage receives. Each is defined in
     // generated/generated_vulkan_consumer_bridge_stage.cpp and calls EmitToConsumers.
     void Receive(Decoded_vkCreateInstance& wrapper) override;
@@ -844,8 +835,6 @@ class ConsumerBridgeStage : public VulkanStage
     // decode/vulkan_decode_command_impl.h for CopyDecodedValueToArgs.
     template <typename Wrapper>
     void EmitToConsumers(Wrapper& wrapper);
-
-    std::vector<VulkanConsumer*> consumers_;
 };
 
 GFXRECON_END_NAMESPACE(decode)

@@ -59,8 +59,9 @@ class VulkanDecoderBase : public ApiDecoder
         consumers_.erase(std::remove(consumers_.begin(), consumers_.end(), consumer));
     }
 
-    // Sets the root of the decode graph, borrowed as a Consumer is. While a root is set, Emit delivers every command
-    // to it and to no Consumer. A null root restores delivery to the Consumers.
+    // Sets the root of the decode graph, borrowed as a Consumer is. While a root is set, the decoder sends each
+    // command and each control to it, and to every Consumer in the list as well: the two coexist. A null root ends
+    // delivery to the graph.
     void SetGraphRoot(VulkanStage* root) { graph_root_ = root; }
 
     VulkanStage* GetGraphRoot() const { return graph_root_; }
@@ -250,11 +251,29 @@ class VulkanDecoderBase : public ApiDecoder
     size_t DecodeCommand(Command, const ApiCallInfo& call_info, const uint8_t* parameter_buffer, size_t buffer_size);
 
   private:
-    // Delivers the wrapper to graph_root_->Receive when a graph root is set. Otherwise copies the simple parameters
-    // into the wrapper's args:: base with CopyDecodedValueToArgs, then calls Process(wrapper.call_info, args) on
-    // every Consumer with that base. Defined in decode/vulkan_decode_command_impl.h.
+    // Sends the wrapper to graph_root_->Receive when a graph root is set; then, when the Consumer list is not empty,
+    // copies the simple parameters into the wrapper's args:: base with CopyDecodedValueToArgs and calls
+    // Process(wrapper.call_info, args) on every Consumer with that base. Defined in
+    // decode/vulkan_decode_command_impl.h.
     template <typename Wrapper>
     void Emit(Wrapper& wrapper);
+
+    // Applies call to each receiver of a control: the graph root when one is set, then every Consumer in the list.
+    // The two coexist: a graph and direct Consumers may end in different terminals, so no policy chooses between
+    // them. call is generic: a receiver is a VulkanStage or a VulkanConsumer, and both have every control.
+    template <typename Call>
+    void ForEachReceiver(Call&& call)
+    {
+        if (graph_root_ != nullptr)
+        {
+            call(*graph_root_);
+        }
+
+        for (auto* consumer : consumers_)
+        {
+            call(*consumer);
+        }
+    }
 
     // Epilog is the step after the Consumers have processed a command. It does nothing for a command with no
     // overload below.

@@ -28,6 +28,7 @@
 #include "decode/pointer_decoder.h"
 #include "decode/value_decoder.h"
 #include "decode/vulkan_resource_aliasing_groups.h"
+#include "decode/vulkan_stage.h"
 #include "util/logging.h"
 #include "util/platform.h"
 
@@ -38,52 +39,34 @@ GFXRECON_BEGIN_NAMESPACE(decode)
 
 void VulkanDecoderBase::WaitIdle()
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->WaitDevicesIdle();
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.WaitDevicesIdle(); });
 }
 
 void VulkanDecoderBase::StartLooping()
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->StartLooping();
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.StartLooping(); });
 }
 
 void VulkanDecoderBase::DispatchStateBeginMarker(uint64_t frame_number)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessStateBeginMarker(frame_number);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessStateBeginMarker(frame_number); });
 }
 
 void VulkanDecoderBase::DispatchStateEndMarker(uint64_t frame_number)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessStateEndMarker(frame_number);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessStateEndMarker(frame_number); });
 }
 
 void VulkanDecoderBase::DispatchFrameEndMarker(uint64_t frame_number)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessFrameEndMarker(frame_number);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessFrameEndMarker(frame_number); });
 }
 
 void VulkanDecoderBase::DispatchDisplayMessageCommand(format::ThreadId thread_id, const std::string& message)
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessDisplayMessageCommand(message);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessDisplayMessageCommand(message); });
 }
 
 void VulkanDecoderBase::DispatchFillMemoryCommand(
@@ -91,18 +74,12 @@ void VulkanDecoderBase::DispatchFillMemoryCommand(
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessFillMemoryCommand(memory_id, offset, size, data);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessFillMemoryCommand(memory_id, offset, size, data); });
 }
 
 void VulkanDecoderBase::DispatchExeFileInfo(format::ThreadId thread_id, const format::ExeFileInfoBlock& info)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->Process_ExeFileInfo(info.info_record);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.Process_ExeFileInfo(info.info_record); });
 }
 
 void VulkanDecoderBase::DispatchCaptureStartQueueSubmitIndexCommand(format::ThreadId thread_id,
@@ -110,19 +87,13 @@ void VulkanDecoderBase::DispatchCaptureStartQueueSubmitIndexCommand(format::Thre
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessCaptureStartQueueSubmitIndexCommand(queue_submit_index);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessCaptureStartQueueSubmitIndexCommand(queue_submit_index); });
 }
 
 void VulkanDecoderBase::DispatchFillMemoryResourceValueCommand(
     const format::FillMemoryResourceValueCommandHeader& command_header, const uint8_t* data)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessFillMemoryResourceValueCommand(command_header, data);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessFillMemoryResourceValueCommand(command_header, data); });
 }
 
 void VulkanDecoderBase::DispatchResizeWindowCommand(format::ThreadId thread_id,
@@ -132,10 +103,7 @@ void VulkanDecoderBase::DispatchResizeWindowCommand(format::ThreadId thread_id,
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessResizeWindowCommand(surface_id, width, height);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessResizeWindowCommand(surface_id, width, height); });
 }
 
 void VulkanDecoderBase::DispatchResizeWindowCommand2(
@@ -143,10 +111,8 @@ void VulkanDecoderBase::DispatchResizeWindowCommand2(
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessResizeWindowCommand2(surface_id, width, height, pre_transform);
-    }
+    ForEachReceiver(
+        [&](auto& receiver) { receiver.ProcessResizeWindowCommand2(surface_id, width, height, pre_transform); });
 }
 
 void VulkanDecoderBase::DispatchCreateHardwareBufferCommand(
@@ -164,21 +130,17 @@ void VulkanDecoderBase::DispatchCreateHardwareBufferCommand(
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessCreateHardwareBufferCommand(
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessCreateHardwareBufferCommand(
             device_id, memory_id, buffer_id, format, width, height, stride, usage, layers, plane_info);
-    }
+    });
 }
 
 void VulkanDecoderBase::DispatchDestroyHardwareBufferCommand(format::ThreadId thread_id, uint64_t buffer_id)
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessDestroyHardwareBufferCommand(buffer_id);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessDestroyHardwareBufferCommand(buffer_id); });
 }
 
 void VulkanDecoderBase::DispatchCreateHeapAllocationCommand(format::ThreadId thread_id,
@@ -187,10 +149,8 @@ void VulkanDecoderBase::DispatchCreateHeapAllocationCommand(format::ThreadId thr
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessCreateHeapAllocationCommand(allocation_id, allocation_size);
-    }
+    ForEachReceiver(
+        [&](auto& receiver) { receiver.ProcessCreateHeapAllocationCommand(allocation_id, allocation_size); });
 }
 
 void VulkanDecoderBase::DispatchSetDevicePropertiesCommand(format::ThreadId   thread_id,
@@ -205,17 +165,16 @@ void VulkanDecoderBase::DispatchSetDevicePropertiesCommand(format::ThreadId   th
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetDevicePropertiesCommand(physical_device_id,
-                                                    api_version,
-                                                    driver_version,
-                                                    vendor_id,
-                                                    device_id,
-                                                    device_type,
-                                                    pipeline_cache_uuid,
-                                                    device_name);
-    }
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessSetDevicePropertiesCommand(physical_device_id,
+                                                   api_version,
+                                                   driver_version,
+                                                   vendor_id,
+                                                   device_id,
+                                                   device_type,
+                                                   pipeline_cache_uuid,
+                                                   device_name);
+    });
 }
 
 void VulkanDecoderBase::DispatchSetDeviceMemoryPropertiesCommand(
@@ -226,10 +185,9 @@ void VulkanDecoderBase::DispatchSetDeviceMemoryPropertiesCommand(
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetDeviceMemoryPropertiesCommand(physical_device_id, memory_types, memory_heaps);
-    }
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessSetDeviceMemoryPropertiesCommand(physical_device_id, memory_types, memory_heaps);
+    });
 }
 
 void VulkanDecoderBase::DispatchSetOpaqueAddressCommand(format::ThreadId thread_id,
@@ -239,10 +197,7 @@ void VulkanDecoderBase::DispatchSetOpaqueAddressCommand(format::ThreadId thread_
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetOpaqueAddressCommand(device_id, object_id, address);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessSetOpaqueAddressCommand(device_id, object_id, address); });
 }
 
 void VulkanDecoderBase::DispatchSetOpaqueDescriptorDataCommand(format::ThreadId thread_id,
@@ -253,10 +208,8 @@ void VulkanDecoderBase::DispatchSetOpaqueDescriptorDataCommand(format::ThreadId 
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetOpaqueDescriptorDataCommand(device_id, object_id, data_size, data);
-    }
+    ForEachReceiver(
+        [&](auto& receiver) { receiver.ProcessSetOpaqueDescriptorDataCommand(device_id, object_id, data_size, data); });
 }
 
 void VulkanDecoderBase::DispatchSetRayTracingShaderGroupHandlesCommand(format::ThreadId thread_id,
@@ -267,10 +220,9 @@ void VulkanDecoderBase::DispatchSetRayTracingShaderGroupHandlesCommand(format::T
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetRayTracingShaderGroupHandlesCommand(device_id, pipeline_id, data_size, data);
-    }
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessSetRayTracingShaderGroupHandlesCommand(device_id, pipeline_id, data_size, data);
+    });
 }
 
 void VulkanDecoderBase::DispatchSetSwapchainImageStateCommand(
@@ -282,10 +234,9 @@ void VulkanDecoderBase::DispatchSetSwapchainImageStateCommand(
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetSwapchainImageStateCommand(device_id, swapchain_id, last_presented_image, image_state);
-    }
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessSetSwapchainImageStateCommand(device_id, swapchain_id, last_presented_image, image_state);
+    });
 }
 
 void VulkanDecoderBase::DispatchBeginResourceInitCommand(format::ThreadId thread_id,
@@ -295,20 +246,15 @@ void VulkanDecoderBase::DispatchBeginResourceInitCommand(format::ThreadId thread
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessBeginResourceInitCommand(device_id, max_resource_size, max_copy_size);
-    }
+    ForEachReceiver(
+        [&](auto& receiver) { receiver.ProcessBeginResourceInitCommand(device_id, max_resource_size, max_copy_size); });
 }
 
 void VulkanDecoderBase::DispatchEndResourceInitCommand(format::ThreadId thread_id, format::HandleId device_id)
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessEndResourceInitCommand(device_id);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessEndResourceInitCommand(device_id); });
 }
 
 void VulkanDecoderBase::DispatchInitBufferCommand(format::ThreadId thread_id,
@@ -319,10 +265,7 @@ void VulkanDecoderBase::DispatchInitBufferCommand(format::ThreadId thread_id,
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessInitBufferCommand(device_id, buffer_id, data_size, data);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessInitBufferCommand(device_id, buffer_id, data_size, data); });
 }
 
 void VulkanDecoderBase::DispatchInitTensorCommand(format::ThreadId thread_id,
@@ -333,10 +276,7 @@ void VulkanDecoderBase::DispatchInitTensorCommand(format::ThreadId thread_id,
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessInitTensorCommand(device_id, tensor_id, data_size, data);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessInitTensorCommand(device_id, tensor_id, data_size, data); });
 }
 
 void VulkanDecoderBase::DispatchInitImageCommand(format::ThreadId             thread_id,
@@ -350,10 +290,9 @@ void VulkanDecoderBase::DispatchInitImageCommand(format::ThreadId             th
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessInitImageCommand(device_id, image_id, data_size, aspect, layout, level_sizes, data);
-    }
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessInitImageCommand(device_id, image_id, data_size, aspect, layout, level_sizes, data);
+    });
 }
 
 /// @note Dead code, never called.
@@ -362,10 +301,7 @@ void VulkanDecoderBase::DispatchInitImageCommand(format::ThreadId             th
 void VulkanDecoderBase::DispatchInitSubresourceCommand(const format::InitSubresourceCommandHeader& command_header,
                                                        const uint8_t*                              data)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessInitSubresourceCommand(command_header, data);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessInitSubresourceCommand(command_header, data); });
 }
 
 // Each body is a template over the wrapper, so the core and the KHR wrapper, two types with the same members, share
@@ -497,35 +433,23 @@ void VulkanDecoderBase::DecodeFunctionCall(format::ApiCallId  call_id,
 void VulkanDecoderBase::DispatchSetTlasToBlasDependencyCommand(format::HandleId                     tlas,
                                                                const std::vector<format::HandleId>& blases)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetTlasToBlasRelationCommand(tlas, blases);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessSetTlasToBlasRelationCommand(tlas, blases); });
 }
 
 void VulkanDecoderBase::DispatchSetEnvironmentVariablesCommand(const format::SetEnvironmentVariablesCommand& header,
                                                                const char*                                   env_string)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessSetEnvironmentVariablesCommand(header, env_string);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessSetEnvironmentVariablesCommand(header, env_string); });
 }
 
 void VulkanDecoderBase::SetCurrentBlockIndex(uint64_t block_index)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->SetCurrentBlockIndex(block_index);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.SetCurrentBlockIndex(block_index); });
 }
 
 void VulkanDecoderBase::SetCurrentFrameNumber(uint64_t frame_number)
 {
-    for (auto consumer : consumers_)
-    {
-        consumer->SetCurrentFrameNumber(frame_number);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.SetCurrentFrameNumber(frame_number); });
 }
 
 void VulkanDecoderBase::DispatchVulkanAccelerationStructuresBuildMetaCommand(const uint8_t* parameter_buffer,
@@ -540,11 +464,10 @@ void VulkanDecoderBase::DispatchVulkanAccelerationStructuresBuildMetaCommand(con
     bytes_read += pInfos.Decode(parameter_buffer + bytes_read, buffer_size - bytes_read);
     ppRangeInfos.Decode(parameter_buffer + bytes_read, buffer_size - bytes_read);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessVulkanBuildAccelerationStructuresCommand(
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessVulkanBuildAccelerationStructuresCommand(
             device_id, GFXRECON_NARROWING_CAST(uint32_t, pInfos.GetLength()), &pInfos, &ppRangeInfos);
-    }
+    });
 }
 
 void VulkanDecoderBase::DispatchVulkanAccelerationStructuresCopyMetaCommand(const uint8_t* parameter_buffer,
@@ -556,10 +479,8 @@ void VulkanDecoderBase::DispatchVulkanAccelerationStructuresCopyMetaCommand(cons
     std::size_t bytes_read = ValueDecoder::DecodeHandleIdValue(parameter_buffer, buffer_size, &device_id);
     bytes_read += pInfos.Decode(parameter_buffer + bytes_read, buffer_size - bytes_read);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessVulkanCopyAccelerationStructuresCommand(device_id, &pInfos);
-    }
+    ForEachReceiver(
+        [&](auto& receiver) { receiver.ProcessVulkanCopyAccelerationStructuresCommand(device_id, &pInfos); });
 }
 
 void VulkanDecoderBase::DispatchVulkanAccelerationStructuresWritePropertiesMetaCommand(const uint8_t* parameter_buffer,
@@ -574,11 +495,10 @@ void VulkanDecoderBase::DispatchVulkanAccelerationStructuresWritePropertiesMetaC
     bytes_read += ValueDecoder::DecodeHandleIdValue(
         parameter_buffer + bytes_read, sizeof(format::HandleId), &acceleration_structure_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessVulkanWriteAccelerationStructuresPropertiesCommand(
+    ForEachReceiver([&](auto& receiver) {
+        receiver.ProcessVulkanWriteAccelerationStructuresPropertiesCommand(
             device_id, query_type, acceleration_structure_id);
-    }
+    });
 }
 
 void VulkanDecoderBase::DispatchResourceAliasingGroupsCommand(const uint8_t* parameter_buffer, size_t buffer_size)
@@ -592,10 +512,7 @@ void VulkanDecoderBase::DispatchResourceAliasingGroupsCommand(const uint8_t* par
         return;
     }
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessResourceAliasingGroupsCommand(device_id, groups);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessResourceAliasingGroupsCommand(device_id, groups); });
 }
 
 void VulkanDecoderBase::DispatchExecuteBlocksFromFile(format::ThreadId   thread_id,
@@ -605,10 +522,7 @@ void VulkanDecoderBase::DispatchExecuteBlocksFromFile(format::ThreadId   thread_
 {
     GFXRECON_UNREFERENCED_PARAMETER(thread_id);
 
-    for (auto consumer : consumers_)
-    {
-        consumer->ProcessExecuteBlocksFromFile(n_blocks, offset, filename);
-    }
+    ForEachReceiver([&](auto& receiver) { receiver.ProcessExecuteBlocksFromFile(n_blocks, offset, filename); });
 }
 
 GFXRECON_END_NAMESPACE(decode)

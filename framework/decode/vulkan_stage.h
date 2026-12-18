@@ -21,8 +21,9 @@
 */
 
 // VulkanStage: the header to include for a stage of the decode graph. It includes
-// generated/generated_vulkan_stage.h, which declares the class with one virtual Receive per command, and defines
-// Emit, the pass-through every default Receive calls.
+// generated/generated_vulkan_stage.h, which declares the class with one virtual Receive per command over
+// VulkanStageControls (decode/vulkan_stage_controls.h), and defines Emit, the pass-through every default Receive
+// calls.
 //
 // Typical pattern, for a stage that acts on one command and passes every command on:
 //
@@ -50,15 +51,7 @@ GFXRECON_BEGIN_NAMESPACE(decode)
 template <typename Wrapper>
 void VulkanStage::Emit(Wrapper& wrapper)
 {
-    for (auto* receiver : const_next_)
-    {
-        receiver->Receive(wrapper);
-    }
-
-    if (next_ != nullptr)
-    {
-        next_->Receive(wrapper);
-    }
+    ForEachReceiver([&](VulkanStage& receiver) { receiver.Receive(wrapper); });
 }
 
 GFXRECON_END_NAMESPACE(decode)
