@@ -33,6 +33,8 @@ owns a separate field order. One generator class writes each file:
     generated_vulkan_wire_types.h: the WireTypeOf specializations
     generated_vulkan_enum_to_string.cpp: the enum ToString definitions
     generated_vulkan_command_decoders.h: the Decoded_ wrappers of the commands
+    generated_vulkan_stage.h, generated_vulkan_consumer_bridge_stage.h and .cpp: the decode graph's stage classes,
+        LIST_FILES files with one Receive per command
     generated_vulkan_schema_checks.cpp: the static checks
 
 Separate files, not one: each includer compiles only the part it needs. The schema proper is three files, each
@@ -260,6 +262,125 @@ LIST_FILES = {
              'template <> struct DecodedTypeOf<schema::vulkan::api_elements::{name}> {{ using type = decode::Decoded_{name}; }};'),
         )
     ),
+    'generated_vulkan_stage.h': ListFile(
+        headers=(
+            'decode/vulkan_decoder_args.h', 'decode/vulkan_stage_kind.h',
+            'generated/generated_vulkan_command_decoders.h', 'util/defines.h', 'util/logging.h'
+        ),
+        system_headers=('vector',),
+        namespace='decode',
+        preamble=(
+            '// VulkanStage: a node of the decode graph. Receives a command as its Decoded_ wrapper, one virtual Receive per',
+            '// command, and by default passes the wrapper on through Emit: to each Const receiver in order, then to the one',
+            '// Proc receiver. A stage overrides the Receive of each command it acts on. A stage with no receivers is a',
+            '// terminal. args:: appears nowhere in a stage: ConsumerBridgeStage converts the wrapper at the leaf.',
+            '// Include decode/vulkan_stage.h, which defines Emit, not this header.',
+            '//',
+            '// A stage\'s kind is fixed by its class: the derived constructor passes it, and nothing sets it later. A Const',
+            '// stage reads the wrapper and changes nothing, so constness is transitive: a Const stage has no next.',
+            '// NOTE: a Const stage MUST NOT take a next, and a Const receiver MUST be a Const stage. SetNext and',
+            '// AddConstReceiver log fatal and set nothing when the rule is broken; both run at graph setup.',
+            'class VulkanStage',
+            '{',
+            '  public:',
+            '    virtual ~VulkanStage() = default;',
+            '',
+            '    StageKind Kind() const { return kind_; }',
+            '',
+            '    // Sets the Proc receiver. Logs fatal and leaves next_ unset when this stage is Const.',
+            '    void SetNext(VulkanStage* next)',
+            '    {',
+            '        if (kind_ == StageKind::kConst)',
+            '        {',
+            '            GFXRECON_LOG_FATAL("SetNext on a Const stage: a Const stage has no next");',
+            '            return;',
+            '        }',
+            '        next_ = next;',
+            '    }',
+            '',
+            '    // Adds a Const receiver. Logs fatal and adds nothing when receiver is null or not a Const stage.',
+            '    void AddConstReceiver(VulkanStage* receiver)',
+            '    {',
+            '        if ((receiver == nullptr) || (receiver->Kind() != StageKind::kConst))',
+            '        {',
+            '            GFXRECON_LOG_FATAL("AddConstReceiver with a receiver that is not a Const stage");',
+            '            return;',
+            '        }',
+            '        const_next_.push_back(receiver);',
+            '    }',
+            '',
+        ),
+        lists=(
+            ('    // One Receive per command with a command API element, the commands binding::vulkan::VisitCommand visits. The\n'
+             '    // default passes the wrapper on; a stage overrides the Receive of each command it acts on.',
+             'get_decoded_command_api_elements',
+             '    virtual void Receive(Decoded_{name}& wrapper) {{ Emit(wrapper); }}',
+             '',
+             '  protected:',
+             '    explicit VulkanStage(StageKind kind) : kind_(kind) {}',
+             '',
+             '    // Passes wrapper to each Const receiver in order, then to the Proc receiver when one is set. Overload',
+             '    // resolution selects the Receive of the wrapper\'s command. Defined in decode/vulkan_stage.h.',
+             '    template <typename Wrapper>',
+             '    void Emit(Wrapper& wrapper);',
+             '',
+             '  private:',
+             '    const StageKind           kind_;',
+             '    VulkanStage*              next_{ nullptr };',
+             '    std::vector<VulkanStage*> const_next_;',
+             '};'),
+        )
+    ),
+    'generated_vulkan_consumer_bridge_stage.h': ListFile(
+        headers=('decode/vulkan_stage.h', 'generated/generated_vulkan_consumer.h', 'util/defines.h'),
+        system_headers=('vector',),
+        namespace='decode',
+        preamble=(
+            '// ConsumerBridgeStage: the stage that holds the legacy Consumers. A Proc stage: what a Consumer does with a',
+            '// command is unconstrained. Every Receive calls EmitToConsumers, which copies the simple parameters into the',
+            '// wrapper\'s args:: base and calls Process(call_info, args) on each Consumer, so this stage is the one place in',
+            '// the graph where args:: appears. Include decode/consumer_bridge_stage.h, which defines EmitToConsumers, not',
+            '// this header.',
+            'class ConsumerBridgeStage : public VulkanStage',
+            '{',
+            '  public:',
+            '    ConsumerBridgeStage() : VulkanStage(StageKind::kProc) {}',
+            '',
+            '    void AddConsumer(VulkanConsumer* consumer) { consumers_.push_back(consumer); }',
+            '',
+            '    const std::vector<VulkanConsumer*>& GetConsumers() const { return consumers_; }',
+            '',
+        ),
+        lists=(
+            ('    // One Receive per command VulkanStage receives. Each is defined in\n'
+             '    // generated/generated_vulkan_consumer_bridge_stage.cpp and calls EmitToConsumers.',
+             'get_decoded_command_api_elements',
+             '    void Receive(Decoded_{name}& wrapper) override;',
+             '',
+             '  private:',
+             '    // Copies the simple parameters into the wrapper\'s args:: base with CopyDecodedValueToArgs, then calls',
+             '    // Process(wrapper.call_info, args) on every Consumer. Defined in decode/consumer_bridge_stage.h, and',
+             '    // instantiated only in generated/generated_vulkan_consumer_bridge_stage.cpp, which includes',
+             '    // decode/vulkan_decode_command_impl.h for CopyDecodedValueToArgs.',
+             '    template <typename Wrapper>',
+             '    void EmitToConsumers(Wrapper& wrapper);',
+             '',
+             '    std::vector<VulkanConsumer*> consumers_;',
+             '};'),
+        )
+    ),
+    'generated_vulkan_consumer_bridge_stage.cpp': ListFile(
+        headers=('decode/consumer_bridge_stage.h', 'decode/vulkan_decode_command_impl.h', 'util/defines.h'),
+        system_headers=(),
+        namespace='decode',
+        preamble=(),
+        lists=(
+            ('// Defines every ConsumerBridgeStage::Receive: the one translation unit that instantiates EmitToConsumers, and\n'
+             '// with decode/vulkan_decoder.cpp one of the two that include decode/vulkan_decode_command_impl.h.',
+             'get_decoded_command_api_elements',
+             'void ConsumerBridgeStage::Receive(Decoded_{name}& wrapper) {{ EmitToConsumers(wrapper); }}'),
+        )
+    ),
     'generated_vulkan_capture_wrapper_of.h': ListFile(
         headers=(
             'encode/vulkan_encode_capture_wrappers.h', 'encode/vulkan_handle_wrappers.h',
@@ -443,7 +564,9 @@ class VulkanSchemaChecksGeneratorOptions(VulkanSchemaBaseGeneratorOptions):
         begin_end.specific_headers.extend((
             'binding/enumerants.h',
             'binding/vulkan_wire_type.h',
+            'decode/consumer_bridge_stage.h',
             'decode/vulkan_decoder_args.h',
+            'decode/vulkan_stage.h',
             'generated/generated_vulkan_api_element_of.h',
             'generated/generated_vulkan_call_id.h',
             'generated/generated_vulkan_capture_wrapper_of.h',
@@ -2162,6 +2285,17 @@ class VulkanSchemaBaseGenerator(VulkanBaseGenerator):
             ),
             file=self.outFile
         )
+
+        self.newline()
+        write('// VulkanStage and ConsumerBridgeStage have a Receive for the Decoded_ wrapper of every command with a command', file=self.outFile)
+        write('// API element, so Emit has a Receive to select for every wrapper DecodeCommand creates.', file=self.outFile)
+        for command in self.decoded_commands:
+            wrapper = 'Decoded_{}'.format(self.get_command_api_element_name(command))
+            for stage in ('VulkanStage', 'ConsumerBridgeStage'):
+                write(
+                    'static_assert(requires({0}& stage, {1}& wrapper) {{ stage.Receive(wrapper); }});'.format(stage, wrapper),
+                    file=self.outFile
+                )
 
         self.newline()
         write('GFXRECON_END_NAMESPACE(decode)', file=self.outFile)

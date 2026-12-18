@@ -69,6 +69,7 @@ target_sources(gfxrecon_decode
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_handle_mappers.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_to_json.h
                     ${CMAKE_CURRENT_LIST_DIR}/custom_vulkan_struct_to_json.cpp
+                    ${CMAKE_CURRENT_LIST_DIR}/consumer_bridge_stage.h
                     ${CMAKE_CURRENT_LIST_DIR}/descriptor_update_template_decoder.h
                     ${CMAKE_CURRENT_LIST_DIR}/descriptor_update_template_decoder.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/decode_allocator.h
@@ -221,6 +222,8 @@ target_sources(gfxrecon_decode
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder_base.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_decoder_base.cpp
+                    ${CMAKE_CURRENT_LIST_DIR}/vulkan_stage.h
+                    ${CMAKE_CURRENT_LIST_DIR}/vulkan_stage_kind.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_default_allocator.h
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_default_allocator.cpp
                     ${CMAKE_CURRENT_LIST_DIR}/vulkan_address_replacer.h
@@ -341,6 +344,8 @@ target_sources(gfxrecon_decode
                     $<$<BOOL:${GFXRECON_TOCPP_SUPPORT}>:${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_cpp_consumer_extension.cpp>
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_command_decoders.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_consumer.h
+                    ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_consumer_bridge_stage.h
+                    ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_consumer_bridge_stage.cpp
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_consumer_stage.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_decoder_args.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_enum_to_json.h
@@ -361,6 +366,7 @@ target_sources(gfxrecon_decode
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_schema_fields.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_schema_types.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_schema_enumerants.h
+                    ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_stage.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_wire_types.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_struct_decoders_forward.h
                     ${GFXRECON_SOURCE_DIR}/framework/generated/generated_vulkan_struct_decoders.h

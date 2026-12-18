@@ -21,14 +21,16 @@
 */
 
 // Defines the command decode of VulkanDecoderBase: DecodeCommand, the Decode that walks a command's Parameters,
-// CopyDecodedValueToArgs, and Emit. It includes the whole schema, so only decode/vulkan_decoder.cpp, which
-// instantiates DecodeCommand for every command, includes it.
+// CopyDecodedValueToArgs, and Emit. It includes the whole schema, so only the translation units that instantiate
+// what it defines include it: decode/vulkan_decoder.cpp, which instantiates DecodeCommand for every command, and
+// generated/generated_vulkan_consumer_bridge_stage.cpp, which instantiates CopyDecodedValueToArgs for every command.
 //
 // Typical pattern, for the command API element Command and its Decoded_ wrapper:
 //
 //     Wrapper wrapper{};                      // DecodeCommand creates the wrapper and its Arguments.
 //     Decode(buffer, buffer_size, &wrapper);  // Reads the parameters and the returned value: the walk, or an overload.
-//     Emit(wrapper);                          // Copies the simple parameters from Arguments into the args:: base, and
+//     Emit(wrapper);                          // Delivers the wrapper to the graph root when one is set. Otherwise
+//                                             // copies the simple parameters from Arguments into the args:: base, and
 //                                             // calls Process(call_info, args) on every Consumer with that base.
 //     Epilog(wrapper);                        // Does nothing, or an overload's step after the Consumers.
 //
@@ -44,6 +46,7 @@
 #include "decode/vulkan_decode_action.h"
 #include "decode/vulkan_decoder_args.h"
 #include "decode/vulkan_decoder_base.h"
+#include "decode/vulkan_stage.h"
 #include "generated/generated_vulkan_command_decoders.h"
 #include "generated/generated_vulkan_decoded_type.h"
 #include "generated/generated_vulkan_decoder_args.h"
@@ -110,8 +113,8 @@ class CopySimpleParametersAction
 
 // Copies each simple parameter of the command from *wrapper.decoded_value into the wrapper's args:: base, which the
 // decode walk leaves stale, and returns the wrapper as that base: the one conversion of a wrapper to its args::
-// structure, so a Consumer never sees the base before the copy. Emit calls it before the Consumers run, so a
-// transform node that emits a wrapper publishes the simple parameters it changed in Arguments the same way.
+// structure, so a Consumer never sees the base before the copy. Emit and ConsumerBridgeStage::EmitToConsumers call
+// it before the Consumers run, so a stage that changes a simple parameter in Arguments publishes it the same way.
 // NOTE: wrapper.decoded_value MUST point at the wrapper's struct_type.
 template <binding::DecodedWrapper Wrapper>
 requires schema::HasCommandSchema<typename Wrapper::api_element>
@@ -159,6 +162,12 @@ size_t VulkanDecoderBase::DecodeCommand(Command,
 template <typename Wrapper>
 void VulkanDecoderBase::Emit(Wrapper& wrapper)
 {
+    if (graph_root_ != nullptr)
+    {
+        graph_root_->Receive(wrapper);
+        return;
+    }
+
     auto& args = CopyDecodedValueToArgs(wrapper);
 
     for (auto consumer : consumers_)

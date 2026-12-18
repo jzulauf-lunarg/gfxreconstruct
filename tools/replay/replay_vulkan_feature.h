@@ -23,6 +23,7 @@
 #ifndef GFXRECON_REPLAY_VULKAN_FEATURE_H
 #define GFXRECON_REPLAY_VULKAN_FEATURE_H
 
+#include "decode/consumer_bridge_stage.h"
 #include "decode/vulkan_replay_options.h"
 #include "decode/vulkan_tracked_object_info_table.h"
 #include "decode/vulkan_pre_process_consumer.h"
@@ -71,12 +72,24 @@ class ReplayVulkanFeature : public ReplayPreProcessFeature<decode::VulkanReplayC
     void Destroy() final;
 
   private:
+    // Adds consumer to the decoder. Under --use-consumer-bridge-stage adds it to bridge_ instead, and sets bridge_ as
+    // the decoder's graph root.
+    void AddConsumer(decode::VulkanConsumer* consumer);
+
+    // RegisterConsumerAndDecoder, with the replay consumer added through AddConsumer.
+    void RegisterReplayConsumerAndDecoder(graphics::FpsInfo* fps_info, std::unique_ptr<decode::VulkanDecoder> decoder);
+
     decode::VulkanTrackedObjectInfoTable tracked_object_info_table_;
 
     // --null-consumer: decode into null_vulkan_consumer_, a VulkanConsumer with no overrides, in place of the
     // replay consumer. Every Process body is empty, so a run measures file read and decode only.
     bool                   null_consumer_{ false };
     decode::VulkanConsumer null_vulkan_consumer_;
+
+    // --use-consumer-bridge-stage: every consumer this feature adds on the decode path goes to bridge_, the decoder's
+    // graph root, instead of the decoder's consumer list. One binary measures both paths with the same consumers.
+    bool                        use_consumer_bridge_stage_{ false };
+    decode::ConsumerBridgeStage bridge_;
 };
 
 GFXRECON_END_NAMESPACE(replay)

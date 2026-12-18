@@ -43,6 +43,8 @@
 GFXRECON_BEGIN_NAMESPACE(gfxrecon)
 GFXRECON_BEGIN_NAMESPACE(decode)
 
+class VulkanStage;
+
 class VulkanDecoderBase : public ApiDecoder
 {
   public:
@@ -56,6 +58,12 @@ class VulkanDecoderBase : public ApiDecoder
     {
         consumers_.erase(std::remove(consumers_.begin(), consumers_.end(), consumer));
     }
+
+    // Sets the root of the decode graph, borrowed as a Consumer is. While a root is set, Emit delivers every command
+    // to it and to no Consumer. A null root restores delivery to the Consumers.
+    void SetGraphRoot(VulkanStage* root) { graph_root_ = root; }
+
+    VulkanStage* GetGraphRoot() const { return graph_root_; }
 
     virtual void WaitIdle() override;
 
@@ -242,9 +250,9 @@ class VulkanDecoderBase : public ApiDecoder
     size_t DecodeCommand(Command, const ApiCallInfo& call_info, const uint8_t* parameter_buffer, size_t buffer_size);
 
   private:
-    // Copies the simple parameters into the wrapper's args:: base with CopyDecodedValueToArgs, then calls
-    // Process(wrapper.call_info, args) on every Consumer with that base. Defined in
-    // decode/vulkan_decode_command_impl.h.
+    // Delivers the wrapper to graph_root_->Receive when a graph root is set. Otherwise copies the simple parameters
+    // into the wrapper's args:: base with CopyDecodedValueToArgs, then calls Process(wrapper.call_info, args) on
+    // every Consumer with that base. Defined in decode/vulkan_decode_command_impl.h.
     template <typename Wrapper>
     void Emit(Wrapper& wrapper);
 
@@ -264,6 +272,7 @@ class VulkanDecoderBase : public ApiDecoder
 
   private:
     std::vector<VulkanConsumer*> consumers_;
+    VulkanStage*                 graph_root_{ nullptr };
 
     struct DeferredOperationFunctionCallData
     {

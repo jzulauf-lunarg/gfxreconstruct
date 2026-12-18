@@ -78,6 +78,7 @@ const char kDebugMessageSeverityArgument[]     = "--debug-messenger-level";
 const char kOverrideGpuGroupArgument[]         = "--gpu-group";
 const char kCaptureOption[]                    = "--capture";
 const char kNullConsumerOption[]               = "--null-consumer";
+const char kUseConsumerBridgeStageOption[]     = "--use-consumer-bridge-stage";
 const char kSkipFailedAllocationShortOption[]  = "--sfa";
 const char kSkipFailedAllocationLongOption[]   = "--skip-failed-allocations";
 const char kOmitPipelineCacheDataShortOption[] = "--opcd";
@@ -733,8 +734,9 @@ std::vector<util::FeatureOptionDesc> ReplayVulkanFeature::GetOptionDescs() const
                  "replayed, and no window is made. Measures file read and decode only." },
                false,
                kNullConsumerOption },
-             // This entry has no description, so it stays out of the usage text.
-             { "", {}, false, kSerializeComputeAndTransfer } };
+             // These entries have no description, so they stay out of the usage text.
+             { "", {}, false, kSerializeComputeAndTransfer },
+             { "", {}, false, kUseConsumerBridgeStageOption } };
 }
 
 void ReplayVulkanFeature::CheckEnvironment()
@@ -757,6 +759,8 @@ void ReplayVulkanFeature::QueryOptions(util::ArgumentParser& arg_parser, const s
     is_enabled_          = true;
     needs_pre_processor_ = is_enabled_ && replay_options_.enable_dump_resources;
     null_consumer_       = arg_parser.IsOptionSet(kNullConsumerOption);
+
+    use_consumer_bridge_stage_ = arg_parser.IsOptionSet(kUseConsumerBridgeStageOption);
 }
 
 void ReplayVulkanFeature::QueryFpsInfoOptions(
@@ -810,13 +814,48 @@ std::unique_ptr<gfxrecon::plugin::ReplayEventSink> ReplayVulkanFeature::CreateRe
     return ReplayFeature::CreateReplayEventSink();
 }
 
+void ReplayVulkanFeature::AddConsumer(decode::VulkanConsumer* consumer)
+{
+    if (use_consumer_bridge_stage_)
+    {
+        bridge_.AddConsumer(consumer);
+        decoder_->SetGraphRoot(&bridge_);
+    }
+    else
+    {
+        decoder_->AddConsumer(consumer);
+    }
+}
+
+void ReplayVulkanFeature::RegisterReplayConsumerAndDecoder(graphics::FpsInfo*                     fps_info,
+                                                           std::unique_ptr<decode::VulkanDecoder> decoder)
+{
+    if (!use_consumer_bridge_stage_)
+    {
+        RegisterConsumerAndDecoder(fps_info, std::move(decoder));
+        return;
+    }
+
+    // The steps of RegisterConsumerAndDecoder, with the consumer on the bridge.
+    if (decoder != nullptr)
+    {
+        decoder_ = std::move(decoder);
+    }
+
+    GFXRECON_ASSERT(decoder_ != nullptr);
+
+    replay_consumer_->SetFpsInfo(fps_info);
+    AddConsumer(replay_consumer_.get());
+    file_processor_->AddDecoder(decoder_.get());
+}
+
 void ReplayVulkanFeature::RegisterDecodeComponents(graphics::FpsInfo* fps_info)
 {
     if (is_enabled_)
     {
         if (null_consumer_)
         {
-            decoder_->AddConsumer(&null_vulkan_consumer_);
+            AddConsumer(&null_vulkan_consumer_);
             file_processor_->AddDecoder(decoder_.get());
             return;
         }
@@ -827,11 +866,11 @@ void ReplayVulkanFeature::RegisterDecodeComponents(graphics::FpsInfo* fps_info)
             auto* consumer = dynamic_cast<decode::VulkanReplayConsumerBase*>(replay_consumer_.get());
             GFXRECON_ASSERT(consumer != nullptr);
             consumer->SetDecoder(decoder.get());
-            RegisterConsumerAndDecoder(fps_info, std::move(decoder));
+            RegisterReplayConsumerAndDecoder(fps_info, std::move(decoder));
         }
         else
         {
-            RegisterConsumerAndDecoder(fps_info);
+            RegisterReplayConsumerAndDecoder(fps_info, nullptr);
         }
 
         // The operation annotation of an optimized capture carries its resource aliasing groups.
